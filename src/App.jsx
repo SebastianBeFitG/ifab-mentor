@@ -198,6 +198,17 @@ export default function App() {
       alert('Eroare upload: ' + error.message);
     }
   }
+  async function deletePdf(doc) {
+    if (!window.confirm(`Sigur vrei să ștergi documentul „${doc.title}”?`)) return;
+    if (doc.pdf_url) {
+      const fileName = doc.pdf_url.split('/').pop();
+      await supabase.storage.from(PDF_BUCKET).remove([fileName]);
+    }
+    if (doc.id) {
+      await supabase.from('lessons').delete().eq('id', doc.id);
+    }
+    setLessons(lessons.filter(x => x.id !== doc.id));
+  }
 
 
   async function addMatch(e) {
@@ -650,6 +661,20 @@ export default function App() {
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h3 className="font-bold">2. Încarcă PDF Oficial Legile Jocului (Bucket: Pdfs)</h3>
               <input type="file" accept="application/pdf" onChange={handlePdfUpload} className="text-sm" />
+                          {lessons.filter(x => x.pdf_url).length > 0 && (
+                <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
+                  <div className="text-xs font-bold text-slate-500 uppercase">Documente PDF încărcate:</div>
+                  {lessons.filter(x => x.pdf_url).map(doc => (
+                    <div key={doc.id || doc.pdf_url} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 text-xs">
+                      <span className="font-semibold text-slate-800 truncate">{doc.title}</span>
+                      <button type="button" onClick={() => deletePdf(doc)} className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-600 text-red-700 hover:text-white font-bold transition">
+                        Șterge
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
             </div>
             <form onSubmit={addLessonAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h3 className="font-bold">3. Adaugă Lecție Nouă</h3>
