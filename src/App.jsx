@@ -81,6 +81,11 @@ export default function App() {
     setUser(u);
     const { data: prof } = await supabase.from('profiles').select('*').eq('id', u.id).single();
     if (prof) {
+      if (prof.plan_expires_at && new Date(prof.plan_expires_at) < new Date() && prof.subscription_plan !== 'Basic') {
+        await supabase.from('profiles').update({ subscription_plan: 'Basic', plan_expires_at: null }).eq('id', u.id);
+        prof.subscription_plan = 'Basic';
+        prof.plan_expires_at = null;
+      }
       setProfile(prof);
       if (Array.isArray(prof.completed_lessons)) setCompletedIds(prof.completed_lessons);
       if (prof.user_notes && typeof prof.user_notes === 'object') setNotes(prof.user_notes);
@@ -269,13 +274,29 @@ export default function App() {
     });
   }
 
-  async function adminApprovePlan(targetUserId, planName) {
-    await supabase.from('profiles').update({ subscription_plan: planName }).eq('id', targetUserId);
-    setAllUsers(allUsers.map(u => u.id === targetUserId ? { ...u, subscription_plan: planName } : u));
-    if (targetUserId === user?.id) setProfile({ ...profile, subscription_plan: planName });
-    alert(`Planul ${planName} a fost activat pentru utilizator!`);
+    async function requestPlan(planName) {
+    if (!user) return;
+    await supabase.from('profiles').update({ requested_plan: planName }).eq('id', user.id);
+    setProfile({ ...profile, requested_plan: planName });
+    alert(`Cererea pentru planul ${planName} a fost trimisă! Administratorul a fost notificat și îți va activa contul în cel mai scurt timp.`);
   }
+
+  async function adminApprovePlan(targetUserId, planName) {
+    const expiresAt = planName === 'Basic' ? null : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    await supabase.from('profiles').update({
+      subscription_plan: planName,
+      requested_plan: null,
+      plan_expires_at: expiresAt
+    }).eq('id', targetUserId);
+    setAllUsers(allUsers.map(u => u.id === targetUserId ? { ...u, subscription_plan: planName, requested_plan: null, plan_expires_at: expiresAt } : u));
+    if (targetUserId === user?.id) setProfile({ ...profile, subscription_plan: planName, requested_plan: null, plan_expires_at: expiresAt });
+    alert(`Planul ${planName} a fost activat pentru 30 de zile!`);
+  }
+
   const isAdmin = profile?.role === 'admin' || email === 'admin@ifabmentor.ro';
+  const pendingRequests = allUsers.filter(u => u.requested_plan);
+  const daysLeft = profile?.plan_expires_at ? Math.max(0, Math.ceil((new Date(profile.plan_expires_at) - new Date()) / (1000 * 60 * 60 * 24))) : null;
+
   const progressPct = Math.round((completedIds.length / Math.max(lessons.length, 1)) * 100);
   const avgScore = history.length ? (history.reduce((a, b) => a + b.score, 0) / history.length).toFixed(1) : '0.0';
 
@@ -326,7 +347,7 @@ export default function App() {
     { id: 'matches', label: 'Meciuri FRF/AJF', icon: Calendar },
     { id: 'chat', label: 'Chat Arbitri', icon: MessageSquare },
     { id: 'subs', label: 'Abonamente', icon: CreditCard },
-    ...(isAdmin ? [{ id: 'admin', label: 'Admin', icon: Users }] : [])
+       ...(isAdmin ? [{ id: 'admin', label: pendingRequests.length > 0 ? `Admin (${pendingRequests.length} cereri)` : 'Admin', icon: Users }] : [])
   ];
 
   return (
@@ -336,7 +357,7 @@ export default function App() {
           <Logo />
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">
-              Plan: {profile?.subscription_plan || 'Basic'}
+                            Plan: {profile?.subscription_plan || 'Basic'} {daysLeft !== null && profile?.subscription_plan !== 'Basic' ? `(${daysLeft} zile rămase)` : ''}
             </span>
             <span className="text-sm font-semibold text-slate-700 hidden sm:inline">{profile?.full_name || user.email}</span>
             <button onClick={() => supabase.auth.signOut()} className="p-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600">
@@ -358,6 +379,17 @@ export default function App() {
       </header>
 
       <main className="max-w-7xl w-full mx-auto p-4 sm:p-6 flex-1">
+                {daysLeft !== null && daysLeft <= 5 && profile?.subscription_plan !== 'Basic' && (
+          <div className="mb-6 p-4 rounded-2xl bg-amber-100 border border-amber-400 text-amber-950 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm font-bold">
+              ⚠️ Abonamentul tău <span className="underline">{profile.subscription_plan}</span> expiră în {daysLeft === 0 ? 'mai puțin de 24 de ore' : `${daysLeft} zile`}!
+            </div>
+            <button onClick={() => setTab('subs')} className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">
+              Prelungește acum
+            </button>
+          </div>
+        )}
+
         {tab === 'dashboard' && (
           <div className="space-y-6">
             <div className="bg-slate-900 text-white rounded-2xl p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -614,13 +646,18 @@ export default function App() {
                     <button onClick={async () => {
                       if (user) await supabase.from('profiles').update({ subscription_plan: 'Basic' }).eq('id', user.id);
                       setProfile({ ...profile, subscription_plan: 'Basic' });
-                    }} className="mt-6 w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">Treci la Basic (Gratuit)</button>
-                  ) : (
-                    <button onClick={() => alert(`Pentru activarea planului ${p.name} (${p.price}/lună), achită abonamentul sau contactează administratorul platformei pentru confirmarea plății.`)}
-                      className="mt-6 w-full py-2.5 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-xs flex items-center justify-center gap-1.5">
-                      <Lock className="w-3.5 h-3.5" /> Solicită Activare {p.name} ({p.price})
-                    </button>
-                  )}
+                    }} className="mt-6 w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">Treci la Basic (Gratuit)</                    ) : profile?.requested_plan === p.name ? (
+                                          ) : profile?.requested_plan === p.name ? (
+                      <div className="mt-6 w-full py-2.5 rounded-xl bg-amber-100 text-amber-900 font-bold text-xs text-center">
+                        ⏳ Cerere trimisă (în așteptare activare)
+                      </div>
+                    ) : (
+                      <button onClick={() => requestPlan(p.name)}
+                        className="mt-6 w-full py-2.5 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-900 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                        <Lock className="w-3.5 h-3.5" /> Solicită Activare {p.name} ({p.price})
+                      </button>
+                    )}
+
                 </div>
               );
             })}
@@ -644,7 +681,21 @@ export default function App() {
                     <tr key={u.id} className="border-t border-slate-100">
                       <td className="p-2.5 font-semibold">{u.full_name}</td>
                       <td className="p-2.5">{u.email}</td>
-                      <td className="p-2.5 font-bold text-amber-700">{u.subscription_plan}</td>
+                                            <td className="p-2.5">
+                        <div className="font-bold text-amber-700">
+                          {u.subscription_plan || 'Basic'}
+                          {u.plan_expires_at && u.subscription_plan !== 'Basic' && (
+                            <span className="ml-1 text-[11px] font-normal text-slate-500">
+                              ({Math.max(0, Math.ceil((new Date(u.plan_expires_at) - new Date()) / (1000 * 60 * 60 * 24)))} zile)
+                            </span>
+                          )}
+                        </div>
+                        {u.requested_plan && (
+                          <div className="mt-1 inline-block px-2 py-0.5 rounded bg-red-100 text-red-700 font-bold text-[11px]">
+                            🔔 Cere: {u.requested_plan}
+                          </div>
+                        )}
+                      </td>
                       <td className="p-2.5 flex gap-1.5">
                         {['Basic', 'Standard', 'Premium'].map(pl => (
                           <button key={pl} onClick={() => adminApprovePlan(u.id, pl)}
