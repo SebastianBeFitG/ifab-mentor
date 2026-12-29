@@ -156,7 +156,19 @@ export default function App() {
     }
   }
 
-  function startQuiz() {
+    function startQuiz() {
+    const currentPlan = profile?.subscription_plan || 'Basic';
+    if (currentPlan === 'Basic' && !isAdmin) {
+      const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      const testsLast7Days = history.filter(
+        h => new Date(h.completed_at).getTime() >= sevenDaysAgo
+      ).length;
+      if (testsLast7Days >= 3) {
+        alert('Ai atins limita de 3 teste pe săptămână pentru planul Basic. Fă upgrade la Standard (29,99 lei) sau Premium (49,99 lei) pentru teste nelimitate!');
+        setTab('subs');
+        return;
+      }
+    }
     const pool = [...questions].sort(() => Math.random() - 0.5);
     const list = Array.from({ length: 20 }, (_, i) => pool[i % pool.length]);
     setQuizList(list);
@@ -165,7 +177,6 @@ export default function App() {
     setQuizResult(null);
     setQuizActive(true);
   }
-
   async function finishQuiz() {
     setQuizActive(false);
     let score = 0;
