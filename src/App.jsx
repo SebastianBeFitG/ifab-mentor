@@ -176,20 +176,29 @@ export default function App() {
     }
   }
 
-  async function handlePdfUpload(e) {
+    async function handlePdfUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const fileName = `regulament-${Date.now()}.pdf`;
+    const cleanTitle = file.name.replace(/\.pdf$/i, '');
+    const fileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
     const { error } = await supabase.storage.from(PDF_BUCKET).upload(fileName, file, { upsert: true });
     if (!error) {
       const { data } = supabase.storage.from(PDF_BUCKET).getPublicUrl(fileName);
       setPdfUrl(data.publicUrl);
-      await supabase.from('lessons').insert({ law_number: 0, title: 'Regulament Oficial IFAB (PDF)', content: 'Document oficial încărcat de administrator.', pdf_url: data.publicUrl });
-      alert('PDF încărcat și salvat pentru toți arbitrii!');
+      const newDoc = {
+        law_number: 0,
+        title: cleanTitle,
+        content: 'Document oficial încărcat de administrator.',
+        pdf_url: data.publicUrl
+      };
+      const { data: inserted } = await supabase.from('lessons').insert(newDoc).select().single();
+      setLessons([inserted || { ...newDoc, id: `pdf-${Date.now()}` }, ...lessons]);
+      alert(`Documentul „${cleanTitle}” a fost încărcat și adăugat în listă!`);
     } else {
       alert('Eroare upload: ' + error.message);
     }
   }
+
 
   async function addMatch(e) {
     e.preventDefault();
@@ -368,21 +377,32 @@ export default function App() {
 
         {tab === 'lessons' && (
           <div className="space-y-6">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+                        <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
               <div>
-                <h2 className="font-black text-lg">Regulamentul Oficial — Legile Jocului (PDF)</h2>
-                <p className="text-sm text-slate-500">Consultă documentul oficial încărcat de administrator.</p>
+                <h2 className="font-black text-lg">Documente Oficiale — Legile Jocului & Ghiduri (PDF)</h2>
+                <p className="text-sm text-slate-500">Consultă și descarcă documentele oficiale încărcate de administrator.</p>
               </div>
-              {pdfUrl ? (
-                <a href={pdfUrl} target="_blank" rel="noreferrer" className="px-4 py-2.5 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm flex items-center gap-2">
-                  <FileText className="w-4 h-4" /> Deschide PDF Oficial
-                </a>
+              {lessons.filter(x => x.pdf_url).length > 0 ? (
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {lessons.filter(x => x.pdf_url).map(doc => (
+                    <a key={doc.id || doc.pdf_url} href={doc.pdf_url} target="_blank" rel="noreferrer"
+                      className="p-3.5 rounded-xl bg-amber-50 hover:bg-[#F5B800] border border-amber-200 text-slate-900 font-bold text-sm flex items-center justify-between gap-2 transition">
+                      <span className="flex items-center gap-2 truncate">
+                        <FileText className="w-4 h-4 shrink-0 text-amber-700" />
+                        <span className="truncate">{doc.title}</span>
+                      </span>
+                      <span className="text-xs px-2.5 py-1 rounded-lg bg-white/80 shrink-0">Deschide PDF</span>
+                    </a>
+                  ))}
+                </div>
               ) : (
-                <span className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600">Încarcă PDF-ul din panoul Admin</span>
+                <span className="inline-block text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600">
+                  Încarcă documente PDF din panoul Admin
+                </span>
               )}
             </div>
             <div className="space-y-4">
-              {lessons.map(l => {
+              {lessons.filter(l => !l.pdf_url).map(l => {
                 const done = completedIds.includes(l.id);
                 return (
                   <div key={l.id} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-3">
