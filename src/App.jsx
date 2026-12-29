@@ -43,6 +43,30 @@ export default function App() {
   const [timeLeft, setTimeLeft] = useState(1800);
   const [quizResult, setQuizResult] = useState(null);
   const [history, setHistory] = useState([]);
+  const [screenBlocked, setScreenBlocked] = useState(false);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.hidden && quizActive) setScreenBlocked(true);
+    };
+    const handleBlur = () => {
+      if (quizActive) setScreenBlocked(true);
+    };
+    const handleKeyDown = (e) => {
+      if (quizActive && (e.key === 'PrintScreen' || (e.metaKey && e.shiftKey) || (e.ctrlKey && e.shiftKey))) {
+        setScreenBlocked(true);
+        navigator.clipboard?.writeText('');
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [quizActive]);
 
   const [matches, setMatches] = useState([]);
   const [selectedCounty, setSelectedCounty] = useState('AMFB București');
@@ -573,7 +597,37 @@ export default function App() {
           </div>
         )}
         {tab === 'quiz' && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200">
+                    <div
+            onContextMenu={e => e.preventDefault()}
+            onCopy={e => e.preventDefault()}
+            className="bg-white p-6 rounded-2xl border border-slate-200 select-none relative"
+          >
+            {screenBlocked && quizActive && (
+              <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-6 text-center">
+                <div className="max-w-md bg-white p-6 rounded-2xl space-y-4">
+                  <div className="text-3xl">🛡️</div>
+                  <h3 className="font-black text-lg text-slate-900">Protecție Anti-Captură Activă</h3>
+                  <p className="text-xs text-slate-600">
+                    Ai părăsit fereastra testului sau ai încercat o captură de ecran. Conținutul întrebărilor este protejat și marcat cu datele contului tău.
+                  </p>
+                  <button
+                    onClick={() => setScreenBlocked(false)}
+                    className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs"
+                  >
+                    Revino la test
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {quizActive && !isAdmin && (
+              <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center overflow-hidden opacity-[0.06]">
+                <div className="rotate-[-25deg] text-slate-900 font-black text-2xl sm:text-4xl whitespace-nowrap">
+                  {profile?.full_name || user?.email} • {user?.email} • IFAB MENTOR
+                </div>
+              </div>
+            )}
+
             {!quizActive && !quizResult && (
               <div className="text-center py-8 space-y-4">
                 <Clock className="w-12 h-12 text-[#F5B800] mx-auto" />
