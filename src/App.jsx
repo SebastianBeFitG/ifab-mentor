@@ -646,7 +646,9 @@ export default function App() {
                     <button onClick={async () => {
                       if (user) await supabase.from('profiles').update({ subscription_plan: 'Basic' }).eq('id', user.id);
                       setProfile({ ...profile, subscription_plan: 'Basic' });
-                    }} className="mt-6 w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">Treci la Basic (Gratuit)</                    ) : profile?.requested_plan === p.name ? (
+                                         }} className="mt-6 w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">
+                        Treci la Basic (Gratuit)
+                      </button>
                                           ) : profile?.requested_plan === p.name ? (
                       <div className="mt-6 w-full py-2.5 rounded-xl bg-amber-100 text-amber-900 font-bold text-xs text-center">
                         ⏳ Cerere trimisă (în așteptare activare)
