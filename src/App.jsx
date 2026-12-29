@@ -103,6 +103,9 @@ export default function App() {
     }
     const { data: dbQ } = await supabase.from('questions').select('*');
     if (dbQ?.length) setQuestions(dbQ);
+        const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+    await supabase.from('test_results').delete().eq('user_id', u.id).lt('completed_at', tenDaysAgo);
+
     const { data: dbRes } = await supabase.from('test_results').select('*').eq('user_id', u.id).order('completed_at', { ascending: false });
     if (dbRes) setHistory(dbRes);
     const { data: dbMatches } = await supabase.from('matches').select('*').eq('user_id', u.id).order('match_date', { ascending: false });
