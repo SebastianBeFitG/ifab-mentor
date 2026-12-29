@@ -8,32 +8,16 @@ import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './d
 
 function Logo() {
   return (
-    <div className="flex items-center gap-3 select-none">
-      <svg width="46" height="52" viewBox="0 0 100 115" fill="none">
-        <path d="M50 4L50 14M28 10L33 18M72 10L67 18" stroke="#F5B800" strokeWidth="4" strokeLinecap="round" />
-        <path d="M16 24H84V58C84 82 50 106 50 106C50 106 16 82 16 58V24Z" fill="#111827" stroke="#F5B800" strokeWidth="4" />
-        <path d="M50 26V102" stroke="#F5B800" strokeWidth="2.5" />
-        <rect x="38" y="30" width="24" height="10" rx="5" fill="#F5B800" />
-        <path d="M24 50H44V74H24V50Z" fill="#1F2937" stroke="#F5B800" strokeWidth="2" />
-        <path d="M29 58L33 62L40 55M29 67L33 71L40 64" stroke="#F5B800" strokeWidth="2.5" strokeLinecap="round" />
-        <rect x="56" y="50" width="20" height="24" stroke="#16A34A" strokeWidth="2.5" fill="#064E3B" />
-        <circle cx="66" cy="62" r="3" stroke="#16A34A" strokeWidth="1.5" />
-        <path d="M72 48V60L75 57L78 60V48H72Z" fill="#F5B800" />
-        <circle cx="50" cy="88" r="8" fill="#FFFFFF" stroke="#F5B800" strokeWidth="2" />
-      </svg>
-      <div>
-        <div className="text-2xl font-black italic tracking-tight leading-none">
-          <span className="text-slate-900">IFAB</span>{' '}
-          <span className="text-[#F5B800]">Mentor</span>
-        </div>
-        <div className="flex gap-1 mt-1">
-          <div className="h-1 w-14 bg-slate-900 rounded" />
-          <div className="h-1 w-8 bg-[#F5B800] rounded" />
-        </div>
-      </div>
+    <div className="flex items-center select-none">
+      <img 
+        src="/logo.png" 
+        alt="IFAB Mentor" 
+        className="h-14 w-auto object-contain" 
+      />
     </div>
   );
 }
+
 
 export default function App() {
   const [user, setUser] = useState(null);
