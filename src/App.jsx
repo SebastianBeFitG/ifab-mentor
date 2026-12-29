@@ -281,8 +281,14 @@ export default function App() {
     alert(`Cererea pentru planul ${planName} a fost trimisă! Administratorul a fost notificat și îți va activa contul în cel mai scurt timp.`);
   }
 
-  async function adminApprovePlan(targetUserId, planName) {
-    const expiresAt = planName === 'Basic' ? null : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+   async function adminApprovePlan(targetUserId, planName) {
+    let expiresAt = null;
+    if (planName !== 'Basic') {
+      const inputDays = window.prompt(`Pentru câte zile activezi planul ${planName}?`, '30');
+      if (inputDays === null) return; // Anulează dacă apeși Cancel
+      const days = Math.max(1, parseInt(inputDays, 10) || 30);
+      expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    }
     await supabase.from('profiles').update({
       subscription_plan: planName,
       requested_plan: null,
@@ -290,8 +296,9 @@ export default function App() {
     }).eq('id', targetUserId);
     setAllUsers(allUsers.map(u => u.id === targetUserId ? { ...u, subscription_plan: planName, requested_plan: null, plan_expires_at: expiresAt } : u));
     if (targetUserId === user?.id) setProfile({ ...profile, subscription_plan: planName, requested_plan: null, plan_expires_at: expiresAt });
-    alert(`Planul ${planName} a fost activat pentru 30 de zile!`);
+    alert(`Planul ${planName} a fost activat și salvat în baza de date!`);
   }
+
 
   const isAdmin = profile?.role === 'admin' || email === 'admin@ifabmentor.ro';
   const pendingRequests = allUsers.filter(u => u.requested_plan);
