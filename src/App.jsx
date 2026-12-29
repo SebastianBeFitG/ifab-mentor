@@ -54,6 +54,7 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [chatChannel, setChatChannel] = useState('general');
   const [chatText, setChatText] = useState('');
+  const [supportMsg, setSupportMsg] = useState('');
 
   const [allUsers, setAllUsers] = useState([]);
   const [newLesson, setNewLesson] = useState({ law_number: 11, title: '', content: '' });
@@ -145,15 +146,16 @@ export default function App() {
     }
   }
 
-    function startQuiz() {
+      function startQuiz() {
     const currentPlan = profile?.subscription_plan || 'Basic';
-    if (currentPlan === 'Basic' && !isAdmin) {
+    if (!isAdmin && currentPlan !== 'Premium') {
       const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
       const testsLast7Days = history.filter(
         h => new Date(h.completed_at).getTime() >= sevenDaysAgo
       ).length;
-      if (testsLast7Days >= 3) {
-        alert('Ai atins limita de 3 teste pe săptămână pentru planul Basic. Fă upgrade la Standard (29,99 lei) sau Premium (49,99 lei) pentru teste nelimitate!');
+      const weeklyLimit = currentPlan === 'Standard' ? 8 : 3;
+      if (testsLast7Days >= weeklyLimit) {
+        alert(`Ai atins limita de ${weeklyLimit} teste pe săptămână pentru planul ${currentPlan}. Fă upgrade pentru mai multe teste!`);
         setTab('subs');
         return;
       }
@@ -166,6 +168,7 @@ export default function App() {
     setQuizResult(null);
     setQuizActive(true);
   }
+
   async function finishQuiz() {
     setQuizActive(false);
     let score = 0;
@@ -249,6 +252,34 @@ export default function App() {
     setChatText('');
     if (user) await supabase.from('messages').insert(msg);
   }
+  async function sendPrioritySupport(e) {
+    e.preventDefault();
+    if (!supportMsg.trim()) return;
+    const msg = {
+      user_id: user?.id,
+      sender_name: `${profile?.full_name || user?.email} (PREMIUM)`,
+      channel: 'support',
+      content: supportMsg,
+      created_at: new Date().toISOString()
+    };
+    setMessages([...messages, msg]);
+    const textToSend = supportMsg;
+    setSupportMsg('');
+    if (user) await supabase.from('messages').insert(msg);
+    const adminEmail = 'gsebastianbefit@gmail.com';
+    fetch(`https://formsubmit.co/ajax/${adminEmail}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        _subject: `Suport Prioritar Premium - ${profile?.full_name || user?.email}`,
+        Arbitru: profile?.full_name || 'Nespecificat',
+        Email: user?.email,
+        Intrebare: textToSend
+      })
+    }).catch(() => {});
+    alert('Întrebarea ta prioritară a fost trimisă către mentor! Vei primi răspuns în cel mai scurt timp.');
+  }
+
 
   async function addLessonAdmin(e) {
     e.preventDefault();
@@ -303,6 +334,7 @@ export default function App() {
   const isAdmin = profile?.role === 'admin' || email === 'admin@ifabmentor.ro';
   const pendingRequests = allUsers.filter(u => u.requested_plan);
   const daysLeft = profile?.plan_expires_at ? Math.max(0, Math.ceil((new Date(profile.plan_expires_at) - new Date()) / (1000 * 60 * 60 * 24))) : null;
+  const isPaid = isAdmin || profile?.subscription_plan === 'Standard' || profile?.subscription_plan === 'Premium';
 
   const progressPct = Math.round((completedIds.length / Math.max(lessons.length, 1)) * 100);
   const avgScore = history.length ? (history.reduce((a, b) => a + b.score, 0) / history.length).toFixed(1) : '0.0';
@@ -452,8 +484,30 @@ export default function App() {
               )}
             </div>
             <div className="space-y-4">
-              {lessons.filter(l => !l.pdf_url).map(l => {
+                            {lessons.filter(l => !l.pdf_url).map((l, idx) => {
+                const isLocked = !isPaid && idx >= 3;
                 const done = completedIds.includes(l.id);
+
+                if (isLocked) {
+                  return (
+                    <div key={l.id} className="bg-slate-100/80 p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-500">
+                          <Lock className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-sm text-slate-700">{l.title}</h3>
+                          <p className="text-xs text-slate-500">Lecție blocată pe planul Basic (primele 3 sunt gratuite) • Necesită Standard sau Premium</p>
+                        </div>
+                      </div>
+                      <button onClick={() => setTab('subs')} className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs">
+                        Solicită acces
+                      </button>
+                    </div>
+                  );
+                }
+
+
                 return (
                   <div key={l.id} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-3">
                     <div className="flex justify-between items-start gap-3">
@@ -635,6 +689,29 @@ export default function App() {
         )}
 
         {tab === 'subs' && (
+                <div className="space-y-6">
+            <div className="bg-white p-6 rounded-2xl border-2 border-[#F5B800] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-black text-lg">Suport Prioritar - Întreabă Mentorul IFAB</h3>
+                <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">Exclusiv Premium</span>
+              </div>
+              {profile?.subscription_plan === 'Premium' || isAdmin ? (
+                <form onSubmit={sendPrioritySupport} className="space-y-3">
+                  <p className="text-xs text-slate-600">Ai o nelămurire legată de o fază de joc sau o lege IFAB? Scrie-ne direct și primești răspuns prioritar.</p>
+                  <textarea required rows={3} placeholder="Descrie faza sau întrebarea ta aici..." value={supportMsg}
+                    onChange={e => setSupportMsg(e.target.value)}
+                    className="w-full p-3 rounded-xl border border-slate-300 text-sm" />
+                  <button type="submit" className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2">
+                    <Send className="w-3.5 h-3.5" /> Trimite întrebarea prioritară
+                  </button>
+                </form>
+              ) : (
+                <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5" /> Disponibil doar pentru abonații <strong>Premium</strong>. Trimite întrebări directe despre faze litigioase și primește răspuns dedicat.
+                </p>
+              )}
+            </div>
+
           <div className="grid md:grid-cols-3 gap-6">
             {PLANS.map(p => {
               const isCurrent = (profile?.subscription_plan || 'Basic') === p.name;
@@ -671,6 +748,7 @@ export default function App() {
               );
             })}
           </div>
+                  </div>
         )}
         {tab === 'admin' && isAdmin && (
           <div className="space-y-6">
@@ -754,6 +832,22 @@ export default function App() {
               <input required placeholder="Explicație regulamentară" value={newQ.explanation} onChange={e => setNewQ({ ...newQ, explanation: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#16A34A] text-white font-bold text-xs">Adaugă Întrebarea</button>
             </form>
+                        <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+              <h3 className="font-bold">5. Mesaje Suport Prioritar (Membri Premium)</h3>
+              {messages.filter(m => m.channel === 'support').length === 0 ? (
+                <p className="text-xs text-slate-500">Nicio întrebare nouă de la membrii Premium.</p>
+              ) : (
+                <div className="space-y-2">
+                  {messages.filter(m => m.channel === 'support').map((m, i) => (
+                    <div key={i} className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-1">
+                      <div className="font-bold text-slate-900">{m.sender_name} • <span className="font-normal text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span></div>
+                      <p className="text-slate-800">{m.content}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
           </div>
         )}
       </main>
