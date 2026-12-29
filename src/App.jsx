@@ -884,7 +884,7 @@ export default function App() {
               <input required placeholder="Explicație regulamentară" value={newQ.explanation} onChange={e => setNewQ({ ...newQ, explanation: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#16A34A] text-white font-bold text-xs">Adaugă Întrebarea</button>
             </form>
-                                  <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+                                              <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-bold">5. Mesaje Suport Prioritar (Membri Premium)</h3>
                 <span className="text-[11px] text-slate-500">Se șterg automat după 4 zile</span>
@@ -893,25 +893,49 @@ export default function App() {
                 <p className="text-xs text-slate-500">Nicio întrebare nouă de la membrii Premium.</p>
               ) : (
                 <div className="space-y-3">
-                  {messages.filter(m => m.channel === 'support').map((m, i) => (
-                    <div key={i} className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-2">
-                      <div className="font-bold text-slate-900">{m.sender_name} • <span className="font-normal text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span></div>
-                      <p className="text-slate-800 font-medium">{m.content}</p>
-                      <div className="flex gap-2 pt-1">
-                        <input
-                          placeholder="Scrie răspunsul privat pentru acest membru..."
-                          value={replyTexts[i] || ''}
-                          onChange={e => setReplyTexts({ ...replyTexts, [i]: e.target.value })}
-                          className="flex-1 px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs"
-                        />
-                        <button type="button" onClick={() => replyPrioritySupport(m.user_id, i)}
-                          className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs">
-                          Trimite răspuns
-                        </button>
+                  {messages.filter(m => m.channel === 'support').map((m, i) => {
+                    const userReplies = messages.filter(
+                      r => r.channel === 'support-reply-' + m.user_id && new Date(r.created_at) >= new Date(m.created_at)
+                    );
+                    const isAnswered = userReplies.length > 0;
+                    return (
+                      <div key={i} className={`p-3.5 rounded-xl border text-xs space-y-2 ${isAnswered ? 'bg-emerald-50 border-emerald-300' : 'bg-red-50 border-red-300'}`}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="font-bold text-slate-900">
+                            {m.sender_name} • <span className="font-normal text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded-full font-bold text-[11px] ${isAnswered ? 'bg-emerald-200 text-emerald-900' : 'bg-red-200 text-red-900'}`}>
+                            {isAnswered ? '✅ Răspuns trimis' : '⚠️ Fără răspuns'}
+                          </span>
+                        </div>
+                        <p className="text-slate-800 font-medium">{m.content}</p>
+                        {isAnswered && (
+                          <div className="p-2.5 rounded-lg bg-white/80 border border-emerald-200 text-emerald-950 space-y-1">
+                            <div className="font-bold text-[11px] text-emerald-700">Răspunsul tău:</div>
+                            {userReplies.map((r, rIdx) => (
+                              <p key={rIdx}>{r.content}</p>
+                            ))}
+                          </div>
+                        )}
+                        <div className="flex gap-2 pt-1">
+                          <input
+                            placeholder={isAnswered ? 'Adaugă o completare la răspuns...' : 'Scrie răspunsul privat pentru acest membru...'}
+                            value={replyTexts[i] || ''}
+                            onChange={e => setReplyTexts({ ...replyTexts, [i]: e.target.value })}
+                            className={`flex-1 px-3 py-1.5 rounded-lg border bg-white text-xs ${isAnswered ? 'border-emerald-300' : 'border-red-300'}`}
+                          />
+                          <button type="button" onClick={() => replyPrioritySupport(m.user_id, i)}
+                            className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs">
+                            Trimite răspuns
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
+              )}
+            </div>
+
               )}
             </div>
 
