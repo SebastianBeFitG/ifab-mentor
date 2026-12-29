@@ -252,7 +252,7 @@ export default function App() {
     setChatText('');
     if (user) await supabase.from('messages').insert(msg);
   }
-  async function sendPrioritySupport(e) {
+    async function sendPrioritySupport(e) {
     e.preventDefault();
     if (!supportMsg.trim()) return;
     const msg = {
@@ -266,19 +266,23 @@ export default function App() {
     const textToSend = supportMsg;
     setSupportMsg('');
     if (user) await supabase.from('messages').insert(msg);
-    const adminEmail = 'gsebastianbefit@gmail.com';
-    fetch(`https://formsubmit.co/ajax/${adminEmail}`, {
+
+        fetch('https://api.web3forms.com/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({
-        _subject: `Suport Prioritar Premium - ${profile?.full_name || user?.email}`,
+        access_key: '15fb2e80-ff00-4c5f-8b54-ff49bfaa58f7',
+        subject: `Suport Prioritar Premium - ${profile?.full_name || user?.email}`,
+        from_name: 'IFAB Mentor',
         Arbitru: profile?.full_name || 'Nespecificat',
-        Email: user?.email,
+        Email_Arbitru: user?.email,
         Intrebare: textToSend
       })
     }).catch(() => {});
+
     alert('Întrebarea ta prioritară a fost trimisă către mentor! Vei primi răspuns în cel mai scurt timp.');
   }
+
 
 
   async function addLessonAdmin(e) {
@@ -305,12 +309,27 @@ export default function App() {
     });
   }
 
-    async function requestPlan(planName) {
+      async function requestPlan(planName) {
     if (!user) return;
     await supabase.from('profiles').update({ requested_plan: planName }).eq('id', user.id);
     setProfile({ ...profile, requested_plan: planName });
-    alert(`Cererea pentru planul ${planName} a fost trimisă! Administratorul a fost notificat și îți va activa contul în cel mai scurt timp.`);
+
+    fetch('https://api.web3forms.com/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        access_key: '15fb2e80-ff00-4c5f-8b54-ff49bfaa58f7',
+        subject: `Cerere Abonament ${planName} - ${profile?.full_name || user?.email}`,
+        from_name: 'IFAB Mentor',
+        Arbitru: profile?.full_name || 'Nespecificat',
+        Email_Arbitru: user?.email,
+        Abonament_Solicitat: planName
+      })
+    }).catch(() => {});
+
+    alert(`Cererea pentru planul ${planName} a fost trimisă! Administratorul a fost notificat pe email.`);
   }
+
 
    async function adminApprovePlan(targetUserId, planName) {
     let expiresAt = null;
