@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   BookOpen, CheckCircle, Clock, Award, CreditCard, Shield, Users,
-  MessageSquare, Calendar, LogOut, FileText, Plus, Trash2, Upload,
-  AlertCircle, Trophy, ChevronRight, Lock, Mail, User, Send, RefreshCw
+  MessageSquare, Calendar, LogOut, FileText, Send, RefreshCw, Trophy
 } from 'lucide-react';
 import { supabase, PDF_BUCKET } from './supabase';
 import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './data';
@@ -74,7 +73,6 @@ export default function App() {
 
   const [newLesson, setNewLesson] = useState({ law_number: 11, title: '', content: '' });
   const [newQ, setNewQ] = useState({ law_number: 11, question_text: '', o0: '', o1: '', o2: '', o3: '', correct_index: 0, explanation: '' });
-  const [planPrices, setPlanPrices] = useState({ Basic: '0 lei', Standard: '29,99 lei', Premium: '49,99 lei' });
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -109,7 +107,8 @@ export default function App() {
     const { data: dbMsgs } = await supabase.from('messages').select('*').order('created_at', { ascending: true }).limit(50);
     if (dbMsgs) setMessages(dbMsgs);
   }
-    async function handleAuth(e) {
+
+  async function handleAuth(e) {
     e.preventDefault();
     setAuthMsg('');
     if (authMode === 'signup') {
@@ -204,7 +203,7 @@ export default function App() {
   async function addLessonAdmin(e) {
     e.preventDefault();
     if (!newLesson.title) return;
-    const item = { ...newLesson, id: `l-${Date.now()}`, key_points: ['Punct cheie adăugat de Admin'] };
+    const item = { ...newLesson, id: `l-${Date.now()}` };
     setLessons([...lessons, item]);
     setNewLesson({ law_number: 11, title: '', content: '' });
     await supabase.from('lessons').insert({ law_number: item.law_number, title: item.title, content: item.content, pdf_url: pdfUrl });
@@ -224,6 +223,164 @@ export default function App() {
       correct_index: item.correct_index, explanation: item.explanation
     });
   }
+  const isAdmin = profile?.role === 'admin' || email === 'admin@ifabmentor.ro';
+  const progressPct = Math.round((completedIds.length / Math.max(lessons.length, 1)) * 100);
+  const avgScore = history.length ? (history.reduce((a, b) => a + b.score, 0) / history.length).toFixed(1) : '0.0';
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-8">
+          <div className="flex justify-center mb-6"><Logo /></div>
+          <div className="flex bg-slate-100 p-1 rounded-xl mb-6 text-sm font-semibold">
+            {['login', 'signup', 'reset'].map(m => (
+              <button key={m} onClick={() => { setAuthMode(m); setAuthMsg(''); }}
+                className={`flex-1 py-2 rounded-lg transition ${authMode === m ? 'bg-[#F5B800] text-slate-900 shadow' : 'text-slate-600'}`}>
+                {m === 'login' ? 'Log In' : m === 'signup' ? 'Sign Up' : 'Ai uitat parola?'}
+              </button>
+            ))}
+          </div>
+          {authMsg && <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-sm">{authMsg}</div>}
+          <form onSubmit={handleAuth} className="space-y-4">
+            {authMode === 'signup' && (
+              <>
+                <input required placeholder="Nume complet" value={fullName} onChange={e => setFullName(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-slate-300" />
+                <select value={category} onChange={e => setCategory(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white">
+                  <option>Stagiar / Școală Arbitri</option><option>Liga 4 / Liga 5 (AJF)</option><option>Liga 3 (Lot C)</option><option>Liga 2 (Lot B)</option><option>SuperLiga (Lot A)</option>
+                </select>
+              </>
+            )}
+            <input required type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-slate-300" />
+            {authMode !== 'reset' && (
+              <input required type="password" placeholder="Parolă" value={password} onChange={e => setPassword(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-slate-300" />
+            )}
+            {authMode === 'signup' && (
+              <input required type="password" placeholder="Confirmă parola" value={confirmPass} onChange={e => setConfirmPass(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-slate-300" />
+            )}
+            <button type="submit" className="w-full py-3 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-900 font-bold transition">
+              {authMode === 'login' ? 'Intră în platformă' : authMode === 'signup' ? 'Creează cont arbitru' : 'Trimite link resetare'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const navItems = [
+    { id: 'dashboard', label: 'Panou Arbitru', icon: Shield },
+    { id: 'lessons', label: 'Legile Jocului', icon: BookOpen },
+    { id: 'quiz', label: 'Test 30 Min', icon: Clock },
+    { id: 'progress', label: 'Progres & Premii', icon: Award },
+    { id: 'matches', label: 'Meciuri FRF/AJF', icon: Calendar },
+    { id: 'chat', label: 'Chat Arbitri', icon: MessageSquare },
+    { id: 'subs', label: 'Abonamente', icon: CreditCard },
+    ...(isAdmin ? [{ id: 'admin', label: 'Admin', icon: Users }] : [])
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <header className="bg-white border-b border-slate-200 px-4 py-3 sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <Logo />
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">
+              Plan: {profile?.subscription_plan || 'Basic'}
+            </span>
+            <span className="text-sm font-semibold text-slate-700 hidden sm:inline">{profile?.full_name || user.email}</span>
+            <button onClick={() => supabase.auth.signOut()} className="p-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600">
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+        <nav className="max-w-7xl mx-auto flex gap-1.5 overflow-x-auto pt-3 mt-3 border-t border-slate-100">
+          {navItems.map(item => {
+            const Icon = item.icon;
+            return (
+              <button key={item.id} onClick={() => setTab(item.id)}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${tab === item.id ? 'bg-[#F5B800] text-slate-900' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
+                <Icon className="w-4 h-4" /> {item.label}
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+
+      <main className="max-w-7xl w-full mx-auto p-4 sm:p-6 flex-1">
+        {tab === 'dashboard' && (
+          <div className="space-y-6">
+            <div className="bg-slate-900 text-white rounded-2xl p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <h1 className="text-2xl font-black">Bun venit, {profile?.full_name || 'Arbitru'}!</h1>
+                <p className="text-slate-300 text-sm mt-1">Categorie: {profile?.category || 'Liga 4 / AJF'} • Pregătire promovare lot superior</p>
+              </div>
+              <button onClick={() => { setTab('quiz'); startQuiz(); }} className="px-5 py-3 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm">
+                Începe Test 20 Întrebări
+              </button>
+            </div>
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+                <div className="text-xs font-bold text-slate-500 uppercase">Lecții Finalizate</div>
+                <div className="text-3xl font-black text-[#16A34A] mt-1">{progressPct}%</div>
+              </div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+                <div className="text-xs font-bold text-slate-500 uppercase">Media Testelor</div>
+                <div className="text-3xl font-black text-slate-900 mt-1">{avgScore} / 20</div>
+              </div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+                <div className="text-xs font-bold text-slate-500 uppercase">Meciuri Înregistrate</div>
+                <div className="text-3xl font-black text-[#F5B800] mt-1">{matches.length}</div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'lessons' && (
+          <div className="space-y-6">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-black text-lg">Regulamentul Oficial — Legile Jocului (PDF)</h2>
+                <p className="text-sm text-slate-500">Consultă documentul oficial încărcat de administrator.</p>
+              </div>
+              {pdfUrl ? (
+                <a href={pdfUrl} target="_blank" rel="noreferrer" className="px-4 py-2.5 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm flex items-center gap-2">
+                  <FileText className="w-4 h-4" /> Deschide PDF Oficial
+                </a>
+              ) : (
+                <span className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600">Încarcă PDF-ul din panoul Admin</span>
+              )}
+            </div>
+            <div className="space-y-4">
+              {lessons.map(l => {
+                const done = completedIds.includes(l.id);
+                return (
+                  <div key={l.id} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-3">
+                    <div className="flex justify-between items-start gap-3">
+                      <h3 className="font-bold text-lg text-slate-900">{l.title}</h3>
+                      <button onClick={() => setCompletedIds(done ? completedIds.filter(x => x !== l.id) : [...completedIds, l.id])}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${done ? 'bg-[#16A34A] text-white' : 'bg-slate-100 text-slate-700'}`}>
+                        <CheckCircle className="w-4 h-4" /> {done ? 'Finalizat' : 'Marchează finalizat'}
+                      </button>
+                    </div>
+                    <p className="text-slate-700 text-sm leading-relaxed">{l.content}</p>
+                    <textarea placeholder="Notițele tale personale pentru această lege..." value={notes[l.id] || ''}
+                      onChange={e => setNotes({ ...notes, [l.id]: e.target.value })}
+                      className="w-full p-3 rounded-xl border border-slate-200 text-xs bg-slate-50" rows={2} />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {tab === 'quiz' && (
+          <div className="bg-white p-6 rounded-2xl border border-slate-200">
+            {!quizActive && !quizResult && (
+              <div className="text-center py-8 space-y-4">
+                <Clock className="w-12 h-12 text-[#F5B800] mx-auto" />
+                <h2 className="text-2xl font-black">Examinare Cronometrată IFAB</h2>
+                <p className="text-slate-600 text-sm max-w-md mx-auto">20 de întrebări • Timp limită: 30 de minute • Prag de promovare: 15 răspunsuri corecte (75%).</p>
+                <button onClick={startQuiz} className="px-6 py-3 rounded-xl bg-[#F5B800] text-slate-900 font-bold">Pornește Testul Acum</button>
+              </div>
+            )}
             {quizActive && (
               <div className="space-y-6">
                 <div className="flex justify-between items-center bg-slate-900 text-white p-4 rounded-xl sticky top-20 z-10">
@@ -369,7 +526,7 @@ export default function App() {
               <div key={p.name} className={`bg-white p-6 rounded-2xl border-2 flex flex-col justify-between ${p.name === 'Standard' ? 'border-[#F5B800]' : 'border-slate-200'}`}>
                 <div>
                   <div className="text-lg font-black">{p.name}</div>
-                  <div className="text-3xl font-black mt-2">{planPrices[p.name]} <span className="text-xs font-normal text-slate-500">{p.period}</span></div>
+                  <div className="text-3xl font-black mt-2">{p.price} <span className="text-xs font-normal text-slate-500">{p.period}</span></div>
                   <ul className="mt-4 space-y-2 text-xs text-slate-700">
                     {p.features.map((f, i) => <li key={i} className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-[#16A34A]" /> {f}</li>)}
                   </ul>
@@ -419,5 +576,4 @@ export default function App() {
     </div>
   );
 }
-
 
