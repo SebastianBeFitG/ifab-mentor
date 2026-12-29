@@ -112,6 +112,9 @@ export default function App() {
     if (dbMatches) setMatches(dbMatches);
         const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString();
     await supabase.from('messages').delete().like('channel', 'support%').lt('created_at', fourDaysAgo);
+     const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    await supabase.from('messages').delete().not('channel', 'like', 'support%').lt('created_at', twoDaysAgo);
+
     const { data: dbMsgs } = await supabase.from('messages').select('*').order('created_at', { ascending: true });
     if (dbMsgs) setMessages(dbMsgs);
 
