@@ -107,8 +107,11 @@ export default function App() {
     if (dbRes) setHistory(dbRes);
     const { data: dbMatches } = await supabase.from('matches').select('*').eq('user_id', u.id).order('match_date', { ascending: false });
     if (dbMatches) setMatches(dbMatches);
-    const { data: dbMsgs } = await supabase.from('messages').select('*').order('created_at', { ascending: true }).limit(50);
+        const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString();
+    await supabase.from('messages').delete().like('channel', 'support%').lt('created_at', fourDaysAgo);
+    const { data: dbMsgs } = await supabase.from('messages').select('*').order('created_at', { ascending: true });
     if (dbMsgs) setMessages(dbMsgs);
+
   }
   async function toggleLessonDone(id) {
     const updated = completedIds.includes(id) ? completedIds.filter(x => x !== id) : [...completedIds, id];
@@ -281,6 +284,23 @@ export default function App() {
     }).catch(() => {});
 
     alert('Întrebarea ta prioritară a fost trimisă către mentor! Vei primi răspuns în cel mai scurt timp.');
+  }
+  const [replyTexts, setReplyTexts] = useState({});
+
+  async function replyPrioritySupport(targetUserId, msgIndex) {
+    const text = replyTexts[msgIndex];
+    if (!text?.trim() || !targetUserId) return;
+    const replyMsg = {
+      user_id: user?.id,
+      sender_name: 'Mentor IFAB (Admin)',
+      channel: 'support-reply-' + targetUserId,
+      content: text,
+      created_at: new Date().toISOString()
+    };
+    setMessages([...messages, replyMsg]);
+    setReplyTexts({ ...replyTexts, [msgIndex]: '' });
+    if (user) await supabase.from('messages').insert(replyMsg);
+    alert('Răspunsul privat a fost trimis și va fi vizibil doar pentru acest membru (timp de 4 zile)!');
   }
 
 
@@ -715,6 +735,7 @@ export default function App() {
                 <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">Exclusiv Premium</span>
               </div>
               {profile?.subscription_plan === 'Premium' || isAdmin ? (
+                  <>
                 <form onSubmit={sendPrioritySupport} className="space-y-3">
                   <p className="text-xs text-slate-600">Ai o nelămurire legată de o fază de joc sau o lege IFAB? Scrie-ne direct și primești răspuns prioritar.</p>
                   <textarea required rows={3} placeholder="Descrie faza sau întrebarea ta aici..." value={supportMsg}
@@ -723,7 +744,19 @@ export default function App() {
                   <button type="submit" className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2">
                     <Send className="w-3.5 h-3.5" /> Trimite întrebarea prioritară
                   </button>
-                </form>
+                                  </form>
+                  {messages.filter(m => (m.channel === 'support' && m.user_id === user?.id) || m.channel === 'support-reply-' + user?.id).length > 0 && (
+                    <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
+                      <div className="text-xs font-bold text-slate-500 uppercase">Conversația ta privată cu Mentorul (se șterge automat după 4 zile):</div>
+                      {messages.filter(m => (m.channel === 'support' && m.user_id === user?.id) || m.channel === 'support-reply-' + user?.id).map((m, idx) => (
+                        <div key={idx} className={`p-3 rounded-xl text-xs space-y-1 ${m.channel.startsWith('support-reply-') ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-50 border border-slate-200'}`}>
+                          <div className="font-bold text-slate-900">{m.sender_name} • <span className="font-normal text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span></div>
+                          <p className="text-slate-800">{m.content}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
               ) : (
                 <p className="text-xs text-slate-500 flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5" /> Disponibil doar pentru abonații <strong>Premium</strong>. Trimite întrebări directe despre faze litigioase și primește răspuns dedicat.
@@ -851,21 +884,37 @@ export default function App() {
               <input required placeholder="Explicație regulamentară" value={newQ.explanation} onChange={e => setNewQ({ ...newQ, explanation: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#16A34A] text-white font-bold text-xs">Adaugă Întrebarea</button>
             </form>
-                        <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
-              <h3 className="font-bold">5. Mesaje Suport Prioritar (Membri Premium)</h3>
+                                  <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold">5. Mesaje Suport Prioritar (Membri Premium)</h3>
+                <span className="text-[11px] text-slate-500">Se șterg automat după 4 zile</span>
+              </div>
               {messages.filter(m => m.channel === 'support').length === 0 ? (
                 <p className="text-xs text-slate-500">Nicio întrebare nouă de la membrii Premium.</p>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-3">
                   {messages.filter(m => m.channel === 'support').map((m, i) => (
-                    <div key={i} className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-1">
+                    <div key={i} className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-2">
                       <div className="font-bold text-slate-900">{m.sender_name} • <span className="font-normal text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span></div>
-                      <p className="text-slate-800">{m.content}</p>
+                      <p className="text-slate-800 font-medium">{m.content}</p>
+                      <div className="flex gap-2 pt-1">
+                        <input
+                          placeholder="Scrie răspunsul privat pentru acest membru..."
+                          value={replyTexts[i] || ''}
+                          onChange={e => setReplyTexts({ ...replyTexts, [i]: e.target.value })}
+                          className="flex-1 px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs"
+                        />
+                        <button type="button" onClick={() => replyPrioritySupport(m.user_id, i)}
+                          className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs">
+                          Trimite răspuns
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
               )}
             </div>
+
 
           </div>
         )}
