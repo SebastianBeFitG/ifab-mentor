@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   BookOpen, CheckCircle, Clock, Award, CreditCard, Shield, Users,
-  MessageSquare, Calendar, LogOut, FileText, Send, RefreshCw, Trophy
+  MessageSquare, Calendar, LogOut, FileText, Send, RefreshCw, Trophy, Lock
 } from 'lucide-react';
 import { supabase, PDF_BUCKET } from './supabase';
 import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './data';
@@ -71,6 +71,7 @@ export default function App() {
   const [chatChannel, setChatChannel] = useState('general');
   const [chatText, setChatText] = useState('');
 
+  const [allUsers, setAllUsers] = useState([]);
   const [newLesson, setNewLesson] = useState({ law_number: 11, title: '', content: '' });
   const [newQ, setNewQ] = useState({ law_number: 11, question_text: '', o0: '', o1: '', o2: '', o3: '', correct_index: 0, explanation: '' });
 
@@ -95,9 +96,21 @@ export default function App() {
   async function loadUserData(u) {
     setUser(u);
     const { data: prof } = await supabase.from('profiles').select('*').eq('id', u.id).single();
-    if (prof) setProfile(prof);
+    if (prof) {
+      setProfile(prof);
+      if (Array.isArray(prof.completed_lessons)) setCompletedIds(prof.completed_lessons);
+      if (prof.user_notes && typeof prof.user_notes === 'object') setNotes(prof.user_notes);
+      if (prof.role === 'admin') {
+        const { data: usersList } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
+        if (usersList) setAllUsers(usersList);
+      }
+    }
     const { data: dbLessons } = await supabase.from('lessons').select('*').order('order_index');
-    if (dbLessons?.length) setLessons(dbLessons);
+    if (dbLessons?.length) {
+      setLessons(dbLessons);
+      const foundPdf = dbLessons.find(x => x.pdf_url)?.pdf_url;
+      if (foundPdf) setPdfUrl(foundPdf);
+    }
     const { data: dbQ } = await supabase.from('questions').select('*');
     if (dbQ?.length) setQuestions(dbQ);
     const { data: dbRes } = await supabase.from('test_results').select('*').eq('user_id', u.id).order('completed_at', { ascending: false });
@@ -106,6 +119,21 @@ export default function App() {
     if (dbMatches) setMatches(dbMatches);
     const { data: dbMsgs } = await supabase.from('messages').select('*').order('created_at', { ascending: true }).limit(50);
     if (dbMsgs) setMessages(dbMsgs);
+  }
+  async function toggleLessonDone(id) {
+    const updated = completedIds.includes(id) ? completedIds.filter(x => x !== id) : [...completedIds, id];
+    setCompletedIds(updated);
+    if (user) {
+      await supabase.from('profiles').update({ completed_lessons: updated }).eq('id', user.id);
+    }
+  }
+
+  async function saveNote(id, text) {
+    const updated = { ...notes, [id]: text };
+    setNotes(updated);
+    if (user) {
+      await supabase.from('profiles').update({ user_notes: updated }).eq('id', user.id);
+    }
   }
 
   async function handleAuth(e) {
@@ -161,7 +189,8 @@ export default function App() {
     if (!error) {
       const { data } = supabase.storage.from(PDF_BUCKET).getPublicUrl(fileName);
       setPdfUrl(data.publicUrl);
-      alert('PDF încărcat cu succes în bucket-ul Pdfs!');
+      await supabase.from('lessons').insert({ law_number: 0, title: 'Regulament Oficial IFAB (PDF)', content: 'Document oficial încărcat de administrator.', pdf_url: data.publicUrl });
+      alert('PDF încărcat și salvat pentru toți arbitrii!');
     } else {
       alert('Eroare upload: ' + error.message);
     }
@@ -176,12 +205,13 @@ export default function App() {
     if (user) await supabase.from('matches').insert(item);
   }
 
-  function syncFederation() {
+  async function syncFederation() {
     const demoSync = [
-      { match_date: '2027-01-09', match_time: '14:00', competition: 'Liga 3', county: selectedCounty, match_title: 'CSM Vaslui vs. Știința Miroslava', role: 'Arbitru', fee: '450' },
-      { match_date: '2027-01-12', match_time: '12:00', competition: 'Liga de Tineret', county: selectedCounty, match_title: 'FC Rapid U19 vs. Farul U19', role: 'Arbitru asistent', fee: '300' }
+      { user_id: user?.id, match_date: '2027-01-09', match_time: '14:00', competition: 'Liga 3', county: selectedCounty, match_title: 'CSM Vaslui vs. Știința Miroslava', role: 'Arbitru', fee: '450' },
+      { user_id: user?.id, match_date: '2027-01-12', match_time: '12:00', competition: 'Liga de Tineret', county: selectedCounty, match_title: 'FC Rapid U19 vs. Farul U19', role: 'Arbitru asistent', fee: '300' }
     ];
     setMatches([...demoSync, ...matches]);
+    if (user) await supabase.from('matches').insert(demoSync);
     alert(`Sincronizat cu platforma FRF / CCA / AJF ${selectedCounty}!`);
   }
 
@@ -222,6 +252,13 @@ export default function App() {
       law_number: item.law_number, question_text: item.question_text, options: item.options,
       correct_index: item.correct_index, explanation: item.explanation
     });
+  }
+
+  async function adminApprovePlan(targetUserId, planName) {
+    await supabase.from('profiles').update({ subscription_plan: planName }).eq('id', targetUserId);
+    setAllUsers(allUsers.map(u => u.id === targetUserId ? { ...u, subscription_plan: planName } : u));
+    if (targetUserId === user?.id) setProfile({ ...profile, subscription_plan: planName });
+    alert(`Planul ${planName} a fost activat pentru utilizator!`);
   }
   const isAdmin = profile?.role === 'admin' || email === 'admin@ifabmentor.ro';
   const progressPct = Math.round((completedIds.length / Math.max(lessons.length, 1)) * 100);
@@ -323,7 +360,7 @@ export default function App() {
                 <div className="text-3xl font-black text-[#16A34A] mt-1">{progressPct}%</div>
               </div>
               <div className="bg-white p-5 rounded-2xl border border-slate-200">
-                <div className="text-xs font-bold text-slate-500 uppercase">Media Testelor</div>
+                <div className="text-xs font-bold text-slate-500 uppercase">Media Testelor ({history.length})</div>
                 <div className="text-3xl font-black text-slate-900 mt-1">{avgScore} / 20</div>
               </div>
               <div className="bg-white p-5 rounded-2xl border border-slate-200">
@@ -356,14 +393,14 @@ export default function App() {
                   <div key={l.id} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-3">
                     <div className="flex justify-between items-start gap-3">
                       <h3 className="font-bold text-lg text-slate-900">{l.title}</h3>
-                      <button onClick={() => setCompletedIds(done ? completedIds.filter(x => x !== l.id) : [...completedIds, l.id])}
+                      <button onClick={() => toggleLessonDone(l.id)}
                         className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${done ? 'bg-[#16A34A] text-white' : 'bg-slate-100 text-slate-700'}`}>
                         <CheckCircle className="w-4 h-4" /> {done ? 'Finalizat' : 'Marchează finalizat'}
                       </button>
                     </div>
                     <p className="text-slate-700 text-sm leading-relaxed">{l.content}</p>
-                    <textarea placeholder="Notițele tale personale pentru această lege..." value={notes[l.id] || ''}
-                      onChange={e => setNotes({ ...notes, [l.id]: e.target.value })}
+                    <textarea placeholder="Notițele tale personale (se salvează automat)..." value={notes[l.id] || ''}
+                      onChange={e => saveNote(l.id, e.target.value)}
                       className="w-full p-3 rounded-xl border border-slate-200 text-xs bg-slate-50" rows={2} />
                   </div>
                 );
@@ -402,9 +439,7 @@ export default function App() {
                     </div>
                   </div>
                 ))}
-                <button onClick={finishQuiz} className="w-full py-3.5 rounded-xl bg-[#16A34A] text-white font-bold">
-                  Trimite și Corectează Testul
-                </button>
+                <button onClick={finishQuiz} className="w-full py-3.5 rounded-xl bg-[#16A34A] text-white font-bold">Trimite și Corectează Testul</button>
               </div>
             )}
             {quizResult && (
@@ -422,34 +457,47 @@ export default function App() {
                     <div className="text-slate-600">{q.explanation}</div>
                   </div>
                 ))}
-                <button onClick={startQuiz} className="px-5 py-2.5 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm">
-                  Susține un nou test
-                </button>
+                <button onClick={startQuiz} className="px-5 py-2.5 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm">Susține un nou test</button>
               </div>
             )}
           </div>
         )}
 
         {tab === 'progress' && (
-          <div className="grid sm:grid-cols-3 gap-4">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
-              <Trophy className="w-10 h-10 text-[#F5B800] mx-auto" />
-              <div className="font-bold">Insigna „Cunoscător al Legilor”</div>
-              <div className="text-xs text-slate-500">{completedIds.length > 0 ? 'DEBLOCAT' : 'Finalizează prima lecție'}</div>
+          <div className="space-y-6">
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
+                <Trophy className="w-10 h-10 text-[#F5B800] mx-auto" />
+                <div className="font-bold">Insigna „Cunoscător al Legilor”</div>
+                <div className="text-xs text-slate-500">{completedIds.length > 0 ? 'DEBLOCAT' : 'Finalizează prima lecție'}</div>
+              </div>
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
+                <Award className="w-10 h-10 text-[#16A34A] mx-auto" />
+                <div className="font-bold">Certificat Promovare Lot</div>
+                <div className="text-xs text-slate-500">{history.some(h => h.passed) ? `Acordat lui ${profile?.full_name || 'Arbitru'}` : 'Promovează un test de 20 întrebări'}</div>
+              </div>
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
+                <Shield className="w-10 h-10 text-slate-900 mx-auto" />
+                <div className="font-bold">Arbitru Activ CCA / AJF</div>
+                <div className="text-xs text-slate-500">{matches.length} delegări înregistrate</div>
+              </div>
             </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
-              <Award className="w-10 h-10 text-[#16A34A] mx-auto" />
-              <div className="font-bold">Certificat Promovare Lot</div>
-              <div className="text-xs text-slate-500">{history.some(h => h.passed) ? `Acordat lui ${profile?.full_name || 'Arbitru'}` : 'Promovează un test de 20 întrebări'}</div>
-            </div>
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
-              <Shield className="w-10 h-10 text-slate-900 mx-auto" />
-              <div className="font-bold">Arbitru Activ CCA / AJF</div>
-              <div className="text-xs text-slate-500">{matches.length} delegări înregistrate</div>
-            </div>
+            {history.length > 0 && (
+              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+                <h3 className="font-bold text-sm mb-3">Istoric Teste Susținute</h3>
+                <div className="space-y-2 text-xs">
+                  {history.map((h, i) => (
+                    <div key={i} className="flex justify-between p-2.5 rounded-xl bg-slate-50">
+                      <span>{new Date(h.completed_at).toLocaleDateString('ro-RO')}</span>
+                      <span className="font-bold">{h.score} / 20 ({h.score * 5}%)</span>
+                      <span className={h.passed ? 'text-[#16A34A] font-bold' : 'text-red-600 font-bold'}>{h.passed ? 'ADMIS' : 'RESPINS'}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
-
         {tab === 'matches' && (
           <div className="space-y-6">
             <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-4">
@@ -498,6 +546,7 @@ export default function App() {
             </div>
           </div>
         )}
+
         {tab === 'chat' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
             <div className="flex gap-2">
@@ -522,44 +571,79 @@ export default function App() {
 
         {tab === 'subs' && (
           <div className="grid md:grid-cols-3 gap-6">
-            {PLANS.map(p => (
-              <div key={p.name} className={`bg-white p-6 rounded-2xl border-2 flex flex-col justify-between ${p.name === 'Standard' ? 'border-[#F5B800]' : 'border-slate-200'}`}>
-                <div>
-                  <div className="text-lg font-black">{p.name}</div>
-                  <div className="text-3xl font-black mt-2">{p.price} <span className="text-xs font-normal text-slate-500">{p.period}</span></div>
-                  <ul className="mt-4 space-y-2 text-xs text-slate-700">
-                    {p.features.map((f, i) => <li key={i} className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-[#16A34A]" /> {f}</li>)}
-                  </ul>
+            {PLANS.map(p => {
+              const isCurrent = (profile?.subscription_plan || 'Basic') === p.name;
+              return (
+                <div key={p.name} className={`bg-white p-6 rounded-2xl border-2 flex flex-col justify-between ${p.name === 'Standard' ? 'border-[#F5B800]' : 'border-slate-200'}`}>
+                  <div>
+                    <div className="text-lg font-black">{p.name}</div>
+                    <div className="text-3xl font-black mt-2">{p.price} <span className="text-xs font-normal text-slate-500">{p.period}</span></div>
+                    <ul className="mt-4 space-y-2 text-xs text-slate-700">
+                      {p.features.map((f, i) => <li key={i} className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-[#16A34A]" /> {f}</li>)}
+                    </ul>
+                  </div>
+                  {isCurrent ? (
+                    <div className="mt-6 w-full py-2.5 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-xs text-center">Plan Activ Curent</div>
+                  ) : p.name === 'Basic' ? (
+                    <button onClick={async () => {
+                      if (user) await supabase.from('profiles').update({ subscription_plan: 'Basic' }).eq('id', user.id);
+                      setProfile({ ...profile, subscription_plan: 'Basic' });
+                    }} className="mt-6 w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">Treci la Basic (Gratuit)</button>
+                  ) : (
+                    <button onClick={() => alert(`Pentru activarea planului ${p.name} (${p.price}/lună), achită abonamentul sau contactează administratorul platformei pentru confirmarea plății.`)}
+                      className="mt-6 w-full py-2.5 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-xs flex items-center justify-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5" /> Solicită Activare {p.name} ({p.price})
+                    </button>
+                  )}
                 </div>
-                <button onClick={async () => {
-                  if (user) await supabase.from('profiles').update({ subscription_plan: p.name }).eq('id', user.id);
-                  setProfile({ ...profile, subscription_plan: p.name });
-                  alert(`Abonamentul ${p.name} a fost activat!`);
-                }} className="mt-6 w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">Activează {p.name}</button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
-
-        {tab === 'admin' && (
+        {tab === 'admin' && isAdmin && (
           <div className="space-y-6">
             <div className="grid sm:grid-cols-3 gap-4">
-              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs text-slate-500">Total Întrebări Bancă</div><div className="text-2xl font-black">{questions.length}</div></div>
-              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs text-slate-500">Total Lecții Active</div><div className="text-2xl font-black">{lessons.length}</div></div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs text-slate-500">Total Arbitri Înregistrați</div><div className="text-2xl font-black">{allUsers.length || 1}</div></div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs text-slate-500">Total Întrebări / Lecții</div><div className="text-2xl font-black">{questions.length} / {lessons.length}</div></div>
               <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs text-slate-500">Încasări Abonamente</div><div className="text-2xl font-black text-[#16A34A]">2.489,50 lei</div></div>
             </div>
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 overflow-x-auto">
+              <h3 className="font-bold">1. Gestiune Arbitri & Aprobare Abonamente Plătite</h3>
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-100 uppercase">
+                  <tr><th className="p-2.5">Nume</th><th className="p-2.5">Email</th><th className="p-2.5">Plan Curent</th><th className="p-2.5">Activează Plan</th></tr>
+                </thead>
+                <tbody>
+                  {allUsers.map(u => (
+                    <tr key={u.id} className="border-t border-slate-100">
+                      <td className="p-2.5 font-semibold">{u.full_name}</td>
+                      <td className="p-2.5">{u.email}</td>
+                      <td className="p-2.5 font-bold text-amber-700">{u.subscription_plan}</td>
+                      <td className="p-2.5 flex gap-1.5">
+                        {['Basic', 'Standard', 'Premium'].map(pl => (
+                          <button key={pl} onClick={() => adminApprovePlan(u.id, pl)}
+                            className={`px-2.5 py-1 rounded-lg font-bold ${u.subscription_plan === pl ? 'bg-[#16A34A] text-white' : 'bg-slate-200 text-slate-800'}`}>
+                            {pl}
+                          </button>
+                        ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
-              <h3 className="font-bold">1. Încarcă PDF Oficial Legile Jocului (Bucket: Pdfs)</h3>
+              <h3 className="font-bold">2. Încarcă PDF Oficial Legile Jocului (Bucket: Pdfs)</h3>
               <input type="file" accept="application/pdf" onChange={handlePdfUpload} className="text-sm" />
             </div>
             <form onSubmit={addLessonAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
-              <h3 className="font-bold">2. Adaugă Lecție Nouă</h3>
+              <h3 className="font-bold">3. Adaugă Lecție Nouă</h3>
               <input required placeholder="Titlu lecție" value={newLesson.title} onChange={e => setNewLesson({ ...newLesson, title: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <textarea required placeholder="Conținut și explicații faze..." value={newLesson.content} onChange={e => setNewLesson({ ...newLesson, content: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs">Salvează Lecția</button>
             </form>
             <form onSubmit={addQuestionAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
-              <h3 className="font-bold">3. Adaugă Întrebare în Bancă</h3>
+              <h3 className="font-bold">4. Adaugă Întrebare în Bancă</h3>
               <input required placeholder="Enunț întrebare" value={newQ.question_text} onChange={e => setNewQ({ ...newQ, question_text: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <div className="grid sm:grid-cols-2 gap-2">
                 <input required placeholder="Varianta 0" value={newQ.o0} onChange={e => setNewQ({ ...newQ, o0: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
@@ -576,4 +660,3 @@ export default function App() {
     </div>
   );
 }
-
