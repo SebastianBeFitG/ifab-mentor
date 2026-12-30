@@ -44,6 +44,10 @@ export default function App() {
   const [quizResult, setQuizResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [screenBlocked, setScreenBlocked] = useState(false);
+  const [modulesList, setModulesList] = useState([]);
+  const [activeModule, setActiveModule] = useState(null);
+  const [newModule, setNewModule] = useState({ order_index: 1, title: '', content: '' });
+  const [editingModule, setEditingModule] = useState(null);
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -137,6 +141,9 @@ export default function App() {
       const foundPdf = dbLessons.find(x => x.pdf_url)?.pdf_url;
       if (foundPdf) setPdfUrl(foundPdf);
     }
+        const { data: dbModules } = await supabase.from('modules').select('*').order('order_index', { ascending: true });
+    if (dbModules) setModulesList(dbModules);
+
     const { data: dbQ } = await supabase.from('questions').select('*');
     if (dbQ?.length) setQuestions(dbQ);
         const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
@@ -352,6 +359,31 @@ export default function App() {
     setNewLesson({ law_number: 11, title: '', content: '' });
     await supabase.from('lessons').insert({ law_number: item.law_number, title: item.title, content: item.content, pdf_url: pdfUrl });
   }
+  const [editingLesson, setEditingLesson] = useState(null);
+
+  async function saveEditedLesson(e) {
+    e.preventDefault();
+    if (!editingLesson) return;
+    const { error } = await supabase
+      .from('lessons')
+      .update({
+        law_number: Number(editingLesson.law_number),
+        title: editingLesson.title,
+        content: editingLesson.content
+      })
+      .eq('id', editingLesson.id);
+    if (error) return alert('Eroare la editare: ' + error.message);
+    setLessons(lessons.map(l => (l.id === editingLesson.id ? editingLesson : l)));
+    setEditingLesson(null);
+    alert('Lecția a fost actualizată!');
+  }
+
+  async function deleteLessonAdmin(lessonId) {
+    if (!window.confirm('Sigur vrei să ștergi definitiv această lecție?')) return;
+    const { error } = await supabase.from('lessons').delete().eq('id', lessonId);
+    if (error) return alert('Eroare la ștergere: ' + error.message);
+    setLessons(lessons.filter(l => l.id !== lessonId));
+  }
 
   async function addQuestionAdmin(e) {
     e.preventDefault();
@@ -372,6 +404,55 @@ export default function App() {
     const { error } = await supabase.from('questions').delete().eq('id', questionId);
     if (error) return alert('Eroare la ștergere: ' + error.message);
     setQuestions(questions.filter(q => q.id !== questionId));
+  }
+  async function addModuleAdmin(e) {
+    e.preventDefault();
+    if (!newModule.title.trim() || !newModule.content.trim()) return;
+    const { data, error } = await supabase
+      .from('modules')
+      .insert({
+        order_index: Number(newModule.order_index) || modulesList.length + 1,
+        title: newModule.title,
+        content: newModule.content
+      })
+      .select()
+      .single();
+    if (error) return alert('Eroare la adăugare modul: ' + error.message);
+    if (data) {
+      const updated = [...modulesList, data].sort((a, b) => a.order_index - b.order_index);
+      setModulesList(updated);
+      setNewModule({ order_index: updated.length + 1, title: '', content: '' });
+      alert('Modulul a fost adăugat!');
+    }
+  }
+
+  async function saveEditedModule(e) {
+    e.preventDefault();
+    if (!editingModule) return;
+    const { error } = await supabase
+      .from('modules')
+      .update({
+        order_index: Number(editingModule.order_index),
+        title: editingModule.title,
+        content: editingModule.content
+      })
+      .eq('id', editingModule.id);
+    if (error) return alert('Eroare la editare modul: ' + error.message);
+    const updated = modulesList
+      .map(m => (m.id === editingModule.id ? { ...editingModule, order_index: Number(editingModule.order_index) } : m))
+      .sort((a, b) => a.order_index - b.order_index);
+    setModulesList(updated);
+    if (activeModule?.id === editingModule.id) setActiveModule(editingModule);
+    setEditingModule(null);
+    alert('Modulul a fost actualizat!');
+  }
+
+  async function deleteModuleAdmin(moduleId) {
+    if (!window.confirm('Sigur vrei să ștergi definitiv acest modul?')) return;
+    const { error } = await supabase.from('modules').delete().eq('id', moduleId);
+    if (error) return alert('Eroare la ștergere: ' + error.message);
+    setModulesList(modulesList.filter(m => m.id !== moduleId));
+    if (activeModule?.id === moduleId) setActiveModule(null);
   }
 
       async function requestPlan(planName) {
@@ -487,6 +568,7 @@ export default function App() {
   const navItems = [
     { id: 'dashboard', label: 'Panou Arbitru', icon: Shield },
     { id: 'lessons', label: 'Legile Jocului', icon: BookOpen },
+    { id: 'modules', label: 'Modul', icon: BookOpen },
     { id: 'quiz', label: 'Test 30 Min', icon: Clock },
     { id: 'progress', label: 'Progres & Premii', icon: Award },
     { id: 'matches', label: 'Meciuri FRF/AJF', icon: Calendar },
@@ -633,6 +715,85 @@ export default function App() {
             </div>
           </div>
         )}
+                {tab === 'modules' && (
+          <div className="space-y-4">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-black text-lg text-slate-900">Module de Pregătire</h2>
+                <p className="text-xs text-slate-500">
+                  {isPaid
+                    ? 'Ai acces complet la toate modulele și paragrafele din platformă.'
+                    : 'Abonamentul Basic include primele 3 module. Pentru restul modulelor este necesar abonamentul Standard.'}
+                </p>
+              </div>
+              {activeModule && (
+                <button
+                  onClick={() => setActiveModule(null)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800"
+                >
+                  ← Înapoi la toate modulele
+                </button>
+              )}
+            </div>
+
+            {activeModule ? (
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+                <div className="border-b border-slate-100 pb-3">
+                  <span className="text-xs font-bold uppercase text-amber-700">Modulul {activeModule.order_index}</span>
+                  <h3 className="font-black text-xl text-slate-900 mt-1">{activeModule.title}</h3>
+                </div>
+                <div className="space-y-3 text-sm text-slate-700 leading-relaxed">
+                  {activeModule.content.split('\n').filter(p => p.trim() !== '').map((paragraph, pIdx) => (
+                    <p key={pIdx}>{paragraph}</p>
+                  ))}
+                </div>
+              </div>
+            ) : modulesList.length === 0 ? (
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 text-xs text-slate-500">
+                Momentan nu există module publicate.
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-4">
+                {modulesList.map((mod, idx) => {
+                  const isLocked = !isPaid && idx >= 3;
+                  return (
+                    <div key={mod.id} className="relative bg-white p-5 rounded-2xl border border-slate-200 overflow-hidden flex flex-col justify-between">
+                      <div className={isLocked ? 'blur-sm select-none pointer-events-none space-y-2' : 'space-y-2'}>
+                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">
+                          Modulul {mod.order_index}
+                        </span>
+                        <h3 className="font-black text-base text-slate-900">{mod.title}</h3>
+                        <p className="text-xs text-slate-600 line-clamp-3 whitespace-pre-line">{mod.content}</p>
+                      </div>
+
+                      {isLocked ? (
+                        <div className="absolute inset-0 bg-white/75 backdrop-blur-[2px] flex flex-col items-center justify-center p-4 text-center space-y-2">
+                          <Lock className="w-5 h-5 text-amber-600" />
+                          <div className="font-black text-sm text-slate-900">Cumpără abonamentul Standard</div>
+                          <p className="text-[11px] text-slate-600">Deblochează toate modulele de pregătire</p>
+                          <button
+                            onClick={() => setTab('subs')}
+                            className="px-4 py-1.5 rounded-xl bg-[#F5B800] text-slate-950 font-black text-xs"
+                          >
+                            Vezi Abonamentele
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setActiveModule(mod)}
+                          className="mt-4 w-full py-2 rounded-xl bg-slate-900 text-white font-bold text-xs"
+                        >
+                          Citește modulul →
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {tab === 'quiz' && (
                     <div
             onContextMenu={e => e.preventDefault()}
@@ -1020,6 +1181,107 @@ export default function App() {
                   </div>
                 ))}
               </div>
+            </div>
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
+              <h3 className="font-bold">Gestiune Module (Adaugă, Editează, Șterge)</h3>
+              <form onSubmit={addModuleAdmin} className="space-y-2.5">
+                <div className="grid sm:grid-cols-4 gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    placeholder="Nr. Modul"
+                    value={newModule.order_index}
+                    onChange={e => setNewModule({ ...newModule, order_index: e.target.value })}
+                    className="p-2.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                  <input
+                    required
+                    placeholder="Titlu modul (ex. Poziționarea arbitrului în careu)"
+                    value={newModule.title}
+                    onChange={e => setNewModule({ ...newModule, title: e.target.value })}
+                    className="sm:col-span-3 p-2.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+                <textarea
+                  required
+                  rows={5}
+                  placeholder="Scrie paragrafele modulului aici (apasă Enter pentru fiecare paragraf nou)..."
+                  value={newModule.content}
+                  onChange={e => setNewModule({ ...newModule, content: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                />
+                <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs text-slate-950">
+                  Adaugă Modul Nou
+                </button>
+              </form>
+
+              {editingModule && (
+                <form onSubmit={saveEditedModule} className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5">
+                  <div className="font-bold text-xs text-amber-950">Editează Modulul {editingModule.order_index}:</div>
+                  <div className="grid sm:grid-cols-4 gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      required
+                      value={editingModule.order_index}
+                      onChange={e => setEditingModule({ ...editingModule, order_index: e.target.value })}
+                      className="p-2 rounded-lg border border-amber-300 bg-white text-xs"
+                    />
+                    <input
+                      required
+                      value={editingModule.title}
+                      onChange={e => setEditingModule({ ...editingModule, title: e.target.value })}
+                      className="sm:col-span-3 p-2 rounded-lg border border-amber-300 bg-white text-xs"
+                    />
+                  </div>
+                  <textarea
+                    required
+                    rows={6}
+                    value={editingModule.content}
+                    onChange={e => setEditingModule({ ...editingModule, content: e.target.value })}
+                    className="w-full p-2 rounded-lg border border-amber-300 bg-white text-xs"
+                  />
+                  <div className="flex gap-2">
+                    <button type="submit" className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs">
+                      Salvează modificările
+                    </button>
+                    <button type="button" onClick={() => setEditingModule(null)} className="px-3.5 py-1.5 rounded-lg bg-slate-200 text-slate-800 font-bold text-xs">
+                      Anulează
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {modulesList.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <div className="text-xs font-bold text-slate-500 uppercase">Module existente ({modulesList.length}):</div>
+                  {modulesList.map(mod => (
+                    <div key={mod.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                      <div>
+                        <span className="font-bold text-amber-700">Modulul {mod.order_index}: </span>
+                        <span className="font-semibold text-slate-900">{mod.title}</span>
+                      </div>
+                      <div className="flex gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setEditingModule(mod)}
+                          className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold"
+                        >
+                          Editează
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteModuleAdmin(mod.id)}
+                          className="px-2.5 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold"
+                        >
+                          Șterge
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
                                               <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
