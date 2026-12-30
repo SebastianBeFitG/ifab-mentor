@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   BookOpen, CheckCircle, Clock, Award, CreditCard, Shield, Users,
   MessageSquare, Calendar, LogOut, FileText, Send, RefreshCw, Trophy, Lock,
-  Sparkles, Play, RotateCcw, Eye, CheckCircle2, XCircle
+  Sparkles, Play, RotateCcw, CheckCircle2, XCircle, Tv, Layers
 } from 'lucide-react';
 import { supabase, PDF_BUCKET } from './supabase';
 import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './data';
@@ -78,7 +78,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 1,
     title: 'Legea 1 – Terenul de joc',
     subtitle: 'Dimensiuni, marcaje, suprafețe, porți, zone tehnice și protocoale vizuale IFAB.',
-    sceneType: 'field',
     detailedSections: [
       {
         heading: 'Dimensiuni și suprafață',
@@ -120,7 +119,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 2,
     title: 'Legea 2 – Mingea',
     subtitle: 'Specificații tehnice, presiune, înlocuirea mingii deteriorate și mingi suplimentare.',
-    sceneType: 'ball',
     detailedSections: [
       {
         heading: 'Calități și dimensiuni obligatorii',
@@ -162,7 +160,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 3,
     title: 'Legea 3 – Jucătorii',
     subtitle: 'Numărul de jucători, limita de 10 secunde la înlocuire, efectiv minim și căpitanul.',
-    sceneType: 'players',
     detailedSections: [
       {
         heading: 'Efectivul echipei și efectivul minim',
@@ -200,7 +197,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 4,
     title: 'Legea 4 – Echipamentul jucătorilor',
     subtitle: 'Echipamentul obligatoriu, accesorii acoperite, obiecte interzise și pierderea accidentală.',
-    sceneType: 'equipment',
     detailedSections: [
       {
         heading: 'Echipament obligatoriu și culori',
@@ -242,7 +238,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 5,
     title: 'Legea 5 – Arbitrul',
     subtitle: 'Autoritate, aplicarea avantajului, regula de 1 minut la accidentări și tehnologia pe teren.',
-    sceneType: 'referee',
     detailedSections: [
       {
         heading: 'Competențe și decizii',
@@ -284,7 +279,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 6,
     title: 'Legea 6 – Alți oficiali de meci',
     subtitle: 'Arbitri asistenți, al 4-lea oficial, arbitri asistenți suplimentari și echipa VAR/AVAR.',
-    sceneType: 'officials',
     detailedSections: [
       {
         heading: 'Arbitrii asistenți (AA1 / AA2)',
@@ -324,7 +318,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 7,
     title: 'Legea 7 – Durata meciului',
     subtitle: 'Reprize de 45 de minute, pauze, prelungiri pentru timp pierdut și lovituri de pedeapsă.',
-    sceneType: 'duration',
     detailedSections: [
       {
         heading: 'Durata regulamentară și pauzele',
@@ -365,7 +358,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 8,
     title: 'Legea 8 – Începerea și reluarea jocului',
     subtitle: 'Lovitura de începere și mingea de arbitru (posesie, suprafața de pedeapsă și interferențe).',
-    sceneType: 'kickoff',
     detailedSections: [
       {
         heading: 'Lovitura de începere',
@@ -407,7 +399,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 9,
     title: 'Legea 9 – Mingea în joc și afară din joc',
     subtitle: 'Depășirea completă a liniilor, ricoșeuri și contactul mingii cu oficialii de meci.',
-    sceneType: 'inOut',
     detailedSections: [
       {
         heading: 'Când este mingea afară din joc',
@@ -447,7 +438,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 10,
     title: 'Legea 10 – Stabilirea rezultatului unui meci',
     subtitle: 'Înscrierea golului, departajarea echipelor și regulile loviturilor de departajare.',
-    sceneType: 'result',
     detailedSections: [
       {
         heading: 'Gol marcat regulamentar',
@@ -487,7 +477,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 11,
     title: 'Legea 11 – Ofsaidul',
     subtitle: 'Poziția de ofsaid, participarea activă la joc și excepțiile directe.',
-    sceneType: 'offside',
     detailedSections: [
       {
         heading: 'Poziția de ofsaid',
@@ -527,7 +516,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 12,
     title: 'Legea 12 – Faulturi și comportament nesportiv',
     subtitle: 'Lovituri libere directe/indirecte, regula de 8 secunde la portar, DOGSO și cartonașe.',
-    sceneType: 'fouls',
     detailedSections: [
       {
         heading: 'Gradul abaterilor și loviturile libere',
@@ -567,7 +555,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 13,
     title: 'Legea 13 – Loviturile libere',
     subtitle: 'Directe vs. indirecte, semnalul brațului ridicat, distanța de 9,15 m și zidul.',
-    sceneType: 'freeKick',
     detailedSections: [
       {
         heading: 'Directe și indirecte',
@@ -603,7 +590,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 14,
     title: 'Legea 14 – Lovitura de pedeapsă',
     subtitle: 'Execuție, poziția portarului pe linie, dubla atingere accidentală și abateri.',
-    sceneType: 'penalty',
     detailedSections: [
       {
         heading: 'Poziționare și execuție',
@@ -643,7 +629,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 15,
     title: 'Legea 15 – Aruncarea de la margine',
     subtitle: 'Procedura de aruncare, distanța de 2 m și numărătoarea de 5 secunde la întârziere.',
-    sceneType: 'throwIn',
     detailedSections: [
       {
         heading: 'Execuția regulamentară',
@@ -683,7 +668,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 16,
     title: 'Legea 16 – Lovitura de poartă',
     subtitle: 'Execuția din suprafața de poartă, poziția adversarilor și cronometrul de 5 secunde.',
-    sceneType: 'goalKick',
     detailedSections: [
       {
         heading: 'Procedura de lovitură de poartă',
@@ -723,7 +707,6 @@ const LAWS_DETAILED_CATALOG = [
     lawNumber: 17,
     title: 'Legea 17 – Lovitura de colț',
     subtitle: 'Situațiile de acordare, arcul de colț, distanța de 9,15 m și golul direct.',
-    sceneType: 'corner',
     detailedSections: [
       {
         heading: 'Când se acordă lovitura de colț',
@@ -756,6 +739,495 @@ const LAWS_DETAILED_CATALOG = [
     }
   }
 ];
+
+const VAR_MODULE_SECTIONS = [
+  {
+    heading: 'Principiile & Categoriile Revizuibile (2026/27)',
+    points: [
+      'VAR intervine numai în cazul unei „erori clare și evidente” sau al „neobservării unui incident grav” (cu excepția opțiunii de revizuire rapidă a loviturii de colț).',
+      'a) Validarea sau nu a unui gol / fazei premergătoare (APP); b) Acordarea sau nu a unei lovituri de pedeapsă.',
+      'c) Cartonaș roșu direct — inclusiv pentru un al doilea avertisment acordat în mod clar greșit (DOGSO, fault grosolan/imprudență, comportament violent/mușcare/scuipare, gesturi agresive/ofensatoare/ireverențioase, al doilea CG clar greșit).',
+      'd) Identificare greșită (CG sau CR): se analizează doar identificarea jucătorului sancționat greșit; abaterea în sine nu se revizuiește decât dacă este gol, penalty sau CR direct.'
+    ]
+  },
+  {
+    heading: 'Lovitura de Colț & Semnalul TV',
+    points: [
+      'e) Lovitură de colț acordată clar incorect (inclusiv când mingea a ieșit peste linia de margine): poate fi schimbată imediat și fără a întârzia reluarea jocului (opțiune a competiției).',
+      'Dacă lovitura de colț este executată rapid, decizia nu mai poate fi schimbată.',
+      '„Semnalul TV” este obligatoriu dacă decizia de pe teren este schimbată după informațiile primite de la VAR; decizia finală aparține întotdeauna arbitrului.'
+    ]
+  }
+];
+
+const VAR_CASES = [
+  {
+    id: 'var-c1',
+    title: 'Cazul 1: Al doilea cartonaș galben clar greșit',
+    situation: 'Un jucător care are deja un cartonaș galben primește al doilea CG pentru un atac, dar reluarea video arată clar că nu a existat nicio abatere.',
+    verdict: 'VAR poate semnala eroarea clară și evidentă (al doilea avertisment acordat în mod clar greșit) și se face Semnalul TV.',
+    isReviewable: true
+  },
+  {
+    id: 'var-c2',
+    title: 'Cazul 2: Identificare greșită la cartonaș galben',
+    situation: 'Arbitrul fluieră o abatere nepenalizabilă/non-CR, dar arată cartonașul galben jucătorului greșit din echipa vinovată.',
+    verdict: 'Revizuibil în 2026/27: se corectează doar identificarea jucătorului sancționat; abaterea în sine nu se rejudecă.',
+    isReviewable: true
+  },
+  {
+    id: 'var-c3',
+    title: 'Cazul 3: Corner executat rapid',
+    situation: 'Echipa în atac execută rapid o lovitură de colț acordată discutabil, iar jocul este deja reluat.',
+    verdict: 'Decizia nu mai poate fi schimbată deoarece lovitura de colț a fost executată rapid.',
+    isReviewable: false
+  }
+];
+
+function VarAnalysisModule({ onBack, onGoToSubscriptions, onEarnXp, completedIds }) {
+  const [activeTab, setActiveTab] = useState(0);
+  const [selectedCaseId, setSelectedCaseId] = useState(VAR_CASES[0].id);
+  const [tvSignalOn, setTvSignalOn] = useState(false);
+  const [quizChoice, setQuizChoice] = useState(null);
+  const [xpAwarded, setXpAwarded] = useState(false);
+
+  const currentCase = VAR_CASES.find(c => c.id === selectedCaseId) || VAR_CASES[0];
+  const isDone = completedIds?.includes('modul-18-var-interactiv');
+
+  function handleAnswer(idx) {
+    setQuizChoice(idx);
+    if (idx === 1 && !xpAwarded) {
+      setXpAwarded(true);
+      onEarnXp?.('modul-18-var-interactiv', 25);
+    }
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border-2 border-[#F5B800] p-5 sm:p-7 space-y-6 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
+              Modulul 18 / 19 • Protocol VAR & Analiza Fazelor Cheie
+            </span>
+            {isDone && (
+              <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Finalizat
+              </span>
+            )}
+          </div>
+          <h2 className="text-2xl font-black text-slate-900">Protocolul VAR & Analiza Fazelor Cheie (IFAB 2026/27)</h2>
+          <p className="text-sm text-slate-600">
+            Învață rapid categoriile revizuibile, eroarea clară și evidentă, omisiunea gravă, lovitura de colț și semnalul TV.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {onGoToSubscriptions && (
+            <button
+              type="button"
+              onClick={onGoToSubscriptions}
+              className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-bold text-amber-950"
+            >
+              Abonamente
+            </button>
+          )}
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+            >
+              ← Înapoi la Module
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          {VAR_MODULE_SECTIONS.map((sec, idx) => (
+            <button
+              key={sec.heading}
+              type="button"
+              onClick={() => setActiveTab(idx)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
+                activeTab === idx ? 'bg-[#F5B800] text-slate-950' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              {idx + 1}. {sec.heading}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-4">
+          {VAR_MODULE_SECTIONS.map((sec, idx) => (
+            <div
+              key={sec.heading}
+              onClick={() => setActiveTab(idx)}
+              className={`p-4 rounded-2xl border cursor-pointer transition ${
+                activeTab === idx ? 'bg-amber-50/50 border-[#F5B800]' : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <h3 className="font-black text-sm text-slate-900 mb-2">{sec.heading}</h3>
+              <ul className="space-y-2 text-xs sm:text-sm text-slate-700 list-disc pl-5">
+                {sec.points.map((pt, i) => (
+                  <li key={i} className="leading-relaxed">{pt}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-amber-300 bg-amber-50/40 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Tv className="w-4 h-4 text-amber-700" />
+            <h3 className="font-black text-sm text-slate-900">Simulator Interactiv Faze VAR</h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTvSignalOn(prev => !prev)}
+            className={`px-3 py-1 rounded-full text-xs font-black transition ${
+              tvSignalOn ? 'bg-slate-900 text-[#F5B800]' : 'bg-white border border-slate-300 text-slate-700'
+            }`}
+          >
+            {tvSignalOn ? '📺 Semnal TV: ACTIV' : '📺 Simulează Semnal TV'}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {VAR_CASES.map(c => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setSelectedCaseId(c.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                selectedCaseId === c.id ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700'
+              }`}
+            >
+              {c.title}
+            </button>
+          ))}
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-black text-sm text-slate-900">{currentCase.title}</span>
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black ${
+              currentCase.isReviewable ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'
+            }`}>
+              {currentCase.isReviewable ? 'Poate fi analizat VAR' : 'Nu se mai modifică'}
+            </span>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-700">{currentCase.situation}</p>
+          <p className="text-xs font-bold text-slate-900 bg-slate-50 p-3 rounded-xl border border-slate-100">
+            Decizie: {currentCase.verdict}
+          </p>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-black uppercase text-amber-700">Verificare Rapidă VAR (+25 XP)</span>
+          {xpAwarded && <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">+25 XP</span>}
+        </div>
+        <p className="font-bold text-sm text-slate-900">
+          Care dintre situațiile de mai jos face parte din modificările Protocolului VAR 2026/27?
+        </p>
+        <div className="space-y-2">
+          {[
+            'Revizuirea oricărui fault ușor de la mijlocul terenului',
+            'Cartonașul roșu rezultat dintr-un al doilea cartonaș galben acordat clar în mod incorect și identificarea greșită la CG/CR',
+            'Schimbarea deciziei după ce lovitura de colț a fost deja executată rapid'
+          ].map((opt, idx) => {
+            const chosen = quizChoice === idx;
+            const ok = idx === 1;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleAnswer(idx)}
+                className={`w-full p-3 rounded-xl border text-left text-xs sm:text-sm flex items-center justify-between gap-2 transition ${
+                  chosen
+                    ? ok
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-950 font-bold'
+                      : 'border-red-400 bg-red-50 text-red-950 font-bold'
+                    : 'border-slate-200 hover:bg-slate-50 text-slate-800'
+                }`}
+              >
+                <span>{opt}</span>
+                {chosen && (ok ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <XCircle className="w-4 h-4 text-red-600" />)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const AMENDMENTS_2026_27_THEORY = [
+  {
+    id: 'legea-3',
+    category: 'Legi Principale',
+    lawLabel: 'Legea 3 – Jucătorii',
+    title: 'Înlocuiri în amicale seniori „A” & Protocolul de 10 secunde',
+    summary: 'Până la 8 rezerve folosite din 15 nominalizate (maximum 11 prin acordul ambelor echipe, în max. 3 oportunități) la amicale seniori „A”. Jucătorul înlocuit iese în 10 secunde; dacă depășește 10s (fără motiv de siguranță/accidentare), rezerva intră abia la prima oprire după 1 minut continuu de joc după reluare (CG doar la întârziere excesivă după reluare).',
+    simLabel: 'Simulează depășirea celor 10s la înlocuire',
+    simResult: 'Jucătorul iese în continuare, înlocuirea nu se anulează, iar rezerva așteaptă prima oprire după 1 minut continuu de la reluare.'
+  },
+  {
+    id: 'legea-4',
+    category: 'Legi Principale',
+    lawLabel: 'Legea 4 – Echipamentul jucătorilor',
+    title: 'Obiecte periculoase vs. accesorii nepericuloase acoperite',
+    summary: 'Obiectele periculoase și bijuteriile interzise trebuie îndepărtate și nu se acoperă cu bandă adezivă. Accesoriile nepericuloase (inclusiv din motive culturale, religioase, medicale sau personale) sunt permise dacă sunt acoperite în mod sigur și securizat.',
+    simLabel: 'Simulează control echipament & accesorii',
+    simResult: 'Obiectele periculoase se scot fără bandă adezivă; accesoriile nepericuloase acoperite sigur sunt permise.'
+  },
+  {
+    id: 'legea-5-6',
+    category: 'Legi Principale',
+    lawLabel: 'Legile 5 & 6 – Arbitrul și Oficialii VAR',
+    title: 'Tehnologia, Avantajul la reluări incorecte, 1 minut accidentări & Camere corporale',
+    summary: 'Competițiile pot folosi VAR, GLT și SAOT. Avantajul se aplică și la reluări incorecte dacă mingea este în joc și avantajează adversarul. Jucătorul tratat/evaluat pe teren (sau care oprește jocul prin accidentare) iese 1 minut după reluare (excepții: portar, accidentare din abatere fizică sancționată cu CG/CR, examinare rapidă). Camerele corporale pot fi purtate dacă sunt furnizate/controlate de organizator; comunicarea cu VAR nu se difuzează.',
+    simLabel: 'Simulează regula de 1 minut la accidentare',
+    simResult: 'Jucătorul părăsește terenul pentru 1 minut efectiv după reluare (cu excepția portarului sau a faultului sancționat cu CG/CR).'
+  },
+  {
+    id: 'legea-8-10',
+    category: 'Legi Principale',
+    lawLabel: 'Legile 8 & 10 – Mingea de arbitru & Penalty-uri departajare',
+    title: 'Mingea de arbitru și dubla atingere accidentală',
+    summary: 'În afara careului, mingea de arbitru merge la echipa care a păstrat / ar fi păstrat sau câștigat posesia (inclusiv la reluare), altfel la ultimul care a atins mingea; la contact cu oficial/agent extern, se reia din locul contactului. La loviturile de departajare, o dublă atingere accidentală se repetă dacă mingea intră în poartă și este ratată dacă nu intră (eliminată avertizarea automată a executantului la abatere simultană cu portarul).',
+    simLabel: 'Simulează dublă atingere accidentală la departajare',
+    simResult: 'Dacă mingea intră în poartă: se repetă. Dacă nu intră: lovitura este înregistrată ca ratată.'
+  },
+  {
+    id: 'legea-12',
+    category: 'Legi Principale',
+    lawLabel: 'Legea 12 – Faulturi și comportament nesportiv',
+    title: 'Avantaj la DOGSO/SPA, întârzierea reluării și analiza DOGSO',
+    summary: 'Dacă arbitrul dă avantaj la o abatere DOGSO și se marchează gol, nu se acordă nici CG și nici CR; la SPA cu avantaj nu se acordă CG. La analiza DOGSO se iau în calcul și poziția și numărul atacanților. Întârzierea aruncării de la margine (5s) sau a loviturii de poartă (5s) se sancționează cu schimbarea reluării / corner, iar CG se dă doar la întârziere excesivă după acordare sau acțiune extremă.',
+    simLabel: 'Simulează avantaj la DOGSO cu gol marcat',
+    simResult: 'Golul este valid și jucătorul care a comis abaterea DOGSO nu primește nici cartonaș galben, nici roșu.'
+  },
+  {
+    id: 'legea-14-15-16-17',
+    category: 'Cronometre & Reluări',
+    lawLabel: 'Legile 14, 15, 16 & 17 – Penalty, Margine, Poartă, Colț',
+    title: 'Cronometrul vizual de 5s (margine și poartă), dubla atingere la penalty și cornerul',
+    summary: 'La aruncarea de la margine (Legea 15) și lovitura de poartă (Legea 16) întârziate incorect, arbitrul fluieră, ridică mâna și numără vizibil 5 secunde: la expirare, aruncarea trece la adversar (Legea 15) sau se acordă corner (Legea 16 & Legea 17). La lovitura de pedeapsă (Legea 14), dubla atingere accidentală se repetă dacă intră gol și aduce lovitură liberă indirectă dacă nu intră; atingerea deliberată a doua oară aduce lovitură liberă indirectă (sau directă la henț).',
+    simLabel: 'Pornește cronometrul vizual de 5 secunde',
+    simResult: '5... 4... 3... 2... 1... Timp expirat: reluarea trece la adversar (margine) sau se acordă corner (lovitură de poartă).'
+  },
+  {
+    id: 'var-editorial',
+    category: 'VAR & Modificări Editoriale',
+    lawLabel: 'Protocol VAR, IAAP, Semnale & Tabel Legea 14.3',
+    title: 'Protocol VAR actualizat, IAAP, semnale noi și tabelul de la Legea 14.3',
+    summary: 'VAR include al doilea CG clar greșit la CR, identificarea greșită la CG/CR și opțiunea de revizuire rapidă a loviturii de colț (cu Semnal TV). Implementarea VAR respectă IAAP FIFA. Modificări editoriale: nou semnal pentru aruncarea de la margine, imagini actualizate la penalty (cu fluier) și corner (fără fluier), plus tabelul rezumativ actualizat la Legea 14.3.',
+    simLabel: 'Verifică regula Semnalului TV VAR',
+    simResult: 'Orice decizie schimbată de arbitru în urma informațiilor VAR este însoțită de Semnalul TV.'
+  },
+  {
+    id: 'glosar',
+    category: 'Glosar 2026/27',
+    lawLabel: 'Glosar – Termeni Fotbalistici Actualizați',
+    title: 'Avantaj, Imprudență, Poziția la reluarea jocului și SAOT',
+    summary: '• Avantaj: lăsarea jocului să continue la o abatere sau reluare incorectă când mingea e în joc și aduce beneficiu echipei adverse. • Imprudență: lipsă de precauție sau atenție față de adversar. • Poziția la reluarea jocului: picioarele/părțile în contact cu solul (sau proiecția lor dacă jucătorul e în aer, cu excepția Legii 11). • SAOT: tehnologie semiautomatizată care trimite imediat informații de ofsaid către VAR (și, în versiune avansată, direct arbitrilor asistenți).',
+    simLabel: 'Simulează alertă SAOT către VAR / AA',
+    simResult: 'SAOT transmite imediat datele de poziție pentru verificarea ofsaidului.'
+  }
+];
+
+function Amendments2026Module({ onBack, onGoToSubscriptions, onEarnXp, completedIds }) {
+  const [selectedCategory, setSelectedCategory] = useState('Toate');
+  const [selectedItemId, setSelectedItemId] = useState(AMENDMENTS_2026_27_THEORY[0].id);
+  const [simTriggered, setSimTriggered] = useState(false);
+  const [ansIndex, setAnsIndex] = useState(null);
+  const [xpGiven, setXpGiven] = useState(false);
+
+  const categories = ['Toate', 'Legi Principale', 'Cronometre & Reluări', 'VAR & Modificări Editoriale', 'Glosar 2026/27'];
+
+  const visibleItems = selectedCategory === 'Toate'
+    ? AMENDMENTS_2026_27_THEORY
+    : AMENDMENTS_2026_27_THEORY.filter(x => x.category === selectedCategory);
+
+  const activeTheory =
+    AMENDMENTS_2026_27_THEORY.find(x => x.id === selectedItemId) || visibleItems[0] || AMENDMENTS_2026_27_THEORY[0];
+
+  const isCompleted = completedIds?.includes('modul-19-modificari-2026-2027');
+
+  function handleQuiz(idx) {
+    setAnsIndex(idx);
+    if (idx === 2 && !xpGiven) {
+      setXpGiven(true);
+      onEarnXp?.('modul-19-modificari-2026-2027', 25);
+    }
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border-2 border-[#F5B800] p-5 sm:p-7 space-y-6 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
+              Modulul 19 / 19 • Ediția IFAB 2026/27
+            </span>
+            {isCompleted && (
+              <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Finalizat
+              </span>
+            )}
+          </div>
+          <h2 className="text-2xl font-black text-slate-900">Modificările Esențiale Legile Jocului (2026/27)</h2>
+          <p className="text-sm text-slate-600">
+            Teorie completă și interactivă din documentul oficial de modificări IFAB 2026/27.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {onGoToSubscriptions && (
+            <button
+              type="button"
+              onClick={onGoToSubscriptions}
+              className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-bold text-amber-950"
+            >
+              Abonamente
+            </button>
+          )}
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+            >
+              ← Înapoi la Module
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {categories.map(cat => (
+          <button
+            key={cat}
+            type="button"
+            onClick={() => {
+              setSelectedCategory(cat);
+              setSimTriggered(false);
+              const firstInCat = cat === 'Toate'
+                ? AMENDMENTS_2026_27_THEORY[0]
+                : AMENDMENTS_2026_27_THEORY.find(x => x.category === cat);
+              if (firstInCat) setSelectedItemId(firstInCat.id);
+            }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
+              selectedCategory === cat
+                ? 'bg-[#F5B800] text-slate-950'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-5 space-y-2 max-h-96 overflow-y-auto pr-1">
+          {visibleItems.map(item => {
+            const active = activeTheory.id === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setSelectedItemId(item.id);
+                  setSimTriggered(false);
+                }}
+                className={`w-full p-3.5 rounded-2xl border text-left transition space-y-1 ${
+                  active ? 'bg-amber-50 border-[#F5B800] shadow-xs' : 'bg-slate-50 border-slate-200 hover:bg-white'
+                }`}
+              >
+                <div className="text-[11px] font-black uppercase text-amber-700">{item.lawLabel}</div>
+                <div className="font-bold text-xs sm:text-sm text-slate-900">{item.title}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="lg:col-span-7 p-5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
+              {activeTheory.lawLabel}
+            </span>
+            <span className="text-xs font-semibold text-slate-500">{activeTheory.category}</span>
+          </div>
+
+          <h3 className="font-black text-lg text-slate-900">{activeTheory.title}</h3>
+          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{activeTheory.summary}</p>
+
+          <div className="p-4 rounded-xl bg-white border border-amber-300 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-amber-600" /> Simulator Teorie 2026/27
+              </span>
+              <button
+                type="button"
+                onClick={() => setSimTriggered(prev => !prev)}
+                className="px-3 py-1.5 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs"
+              >
+                {simTriggered ? 'Resetează' : activeTheory.simLabel}
+              </button>
+            </div>
+            <p className="text-xs text-slate-700 font-semibold">
+              {simTriggered ? `✅ ${activeTheory.simResult}` : 'Apasă butonul de simulare pentru a vedea aplicarea practică a acestei modificări.'}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-black uppercase text-amber-700">Mini-Test Modificări 2026/27 (+25 XP)</span>
+          {xpGiven && <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">+25 XP</span>}
+        </div>
+        <p className="font-bold text-sm text-slate-900">
+          Ce se întâmplă dacă un jucător întârzie incorect o aruncare de la margine și expiră numărătoarea vizuală de 5 secunde?
+        </p>
+        <div className="space-y-2">
+          {[
+            'Se acordă lovitură de colț echipei adverse',
+            'Se repetă aruncarea fără nicio consecință',
+            'Aruncarea de la margine se acordă echipei adverse (CG doar la întârziere excesivă după acordare)'
+          ].map((opt, idx) => {
+            const chosen = ansIndex === idx;
+            const ok = idx === 2;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleQuiz(idx)}
+                className={`w-full p-3 rounded-xl border text-left text-xs sm:text-sm flex items-center justify-between gap-2 transition ${
+                  chosen
+                    ? ok
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-950 font-bold'
+                      : 'border-red-400 bg-red-50 text-red-950 font-bold'
+                    : 'border-slate-200 hover:bg-slate-50 text-slate-800'
+                }`}
+              >
+                <span>{opt}</span>
+                {chosen && (ok ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <XCircle className="w-4 h-4 text-red-600" />)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onGoToSubscriptions }) {
   const law = LAWS_DETAILED_CATALOG.find(item => item.lawNumber === Number(lawNumber)) || LAWS_DETAILED_CATALOG[0];
@@ -863,7 +1335,6 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
         </div>
       </div>
 
-      {/* Secțiuni detaliate cu tab-uri interactive */}
       <div className="space-y-4">
         <div className="flex flex-wrap gap-2">
           {law.detailedSections.map((sec, idx) => (
@@ -904,7 +1375,6 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
         </div>
       </div>
 
-      {/* Simulator animat al legii */}
       <div className="rounded-2xl border border-amber-300 bg-amber-50/40 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -957,7 +1427,6 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
         </div>
       </div>
 
-      {/* Scenariu interactiv de arbitraj */}
       <div className="rounded-2xl border border-slate-200 p-5 space-y-3 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-black uppercase text-amber-700">
@@ -1043,6 +1512,8 @@ export default function App() {
   const [activeModule, setActiveModule] = useState(null);
   const [selectedModuleNumber, setSelectedModuleNumber] = useState(1);
   const [showLegea1Interactive, setShowLegea1Interactive] = useState(false);
+  const [showVarInteractive, setShowVarInteractive] = useState(false);
+  const [showAmendments2026Interactive, setShowAmendments2026Interactive] = useState(false);
   const [interactiveLawNumber, setInteractiveLawNumber] = useState(null);
   const [selectedLawFilter, setSelectedLawFilter] = useState('all');
   const [restrictedLaw1Notice, setRestrictedLaw1Notice] = useState(false);
@@ -1112,7 +1583,7 @@ export default function App() {
 
   const normalizedPlan = String(profile?.subscription_plan || profile?.plan || 'basic').toLowerCase();
   const maxAllowedModules = isAdmin || normalizedPlan === 'premium'
-    ? 18
+    ? 19
     : normalizedPlan === 'standard'
     ? 5
     : 3;
@@ -1136,10 +1607,11 @@ export default function App() {
       'Legea 15 – Aruncarea de la margine',
       'Legea 16 – Lovitura de poartă',
       'Legea 17 – Lovitura de colț',
-      'Protocolul VAR & Analiza fazelor cheie'
+      'Protocolul VAR & Analiza fazelor cheie',
+      'Modificările Esențiale Legile Jocului (2026/27)'
     ];
 
-    return Array.from({ length: 18 }, (_, idx) => {
+    return Array.from({ length: 19 }, (_, idx) => {
       const moduleNumber = idx + 1;
       const fromDb = modulesList.find(m => Number(m.order_index) === moduleNumber);
       const lawDetail = LAWS_DETAILED_CATALOG.find(l => l.lawNumber === moduleNumber);
@@ -1157,8 +1629,14 @@ export default function App() {
         content:
           fromDb?.content ||
           lawSummaryText ||
-          `Modulul ${moduleNumber} din programa IFAB Mentor. Parcurge principiile cheie, situațiile practice de arbitraj și pregătește-te pentru evaluările teoretice.`,
-        isLaw1: moduleNumber === 1
+          (moduleNumber === 18
+            ? 'Protocolul VAR și analiza fazelor cheie (ediția IFAB 2026/27): incidente revizuibile, eroarea clară și evidentă, identificarea greșită și lovitura de colț.'
+            : moduleNumber === 19
+            ? 'Modificările Esențiale Legile Jocului (2026/27): toate modificările Legilor 3–17, VAR, camere corporale, cronometre de 5s/10s, modificări editoriale și Glosar.'
+            : `Modulul ${moduleNumber} din programa IFAB Mentor. Parcurge principiile cheie, situațiile practice de arbitraj și pregătește-te pentru evaluările teoretice.`),
+        isLaw1: moduleNumber === 1,
+        isVarModule: moduleNumber === 18,
+        isAmendments2026: moduleNumber === 19
       };
     });
   }, [modulesList]);
@@ -1187,12 +1665,15 @@ export default function App() {
   }
 
   function handleSelectModuleCard(mod) {
+    setSelectedModule(mod);
     setSelectedModuleNumber(mod.order_index);
     const allowedByPlan = mod.order_index <= maxAllowedModules;
 
     if (!allowedByPlan) {
       if (mod.isLaw1) {
         setShowLegea1Interactive(false);
+        setShowVarInteractive(false);
+        setShowAmendments2026Interactive(false);
         setInteractiveLawNumber(null);
         setRestrictedLaw1Notice(true);
         setActiveModule(null);
@@ -1204,17 +1685,21 @@ export default function App() {
     }
 
     setRestrictedLaw1Notice(false);
+    setActiveModule(null);
+    setShowLegea1Interactive(false);
+    setShowVarInteractive(false);
+    setShowAmendments2026Interactive(false);
+    setInteractiveLawNumber(null);
+
     if (mod.isLaw1) {
-      setActiveModule(null);
-      setInteractiveLawNumber(null);
       setShowLegea1Interactive(true);
+    } else if (mod.isVarModule) {
+      setShowVarInteractive(true);
+    } else if (mod.isAmendments2026) {
+      setShowAmendments2026Interactive(true);
     } else if (mod.lawNumber && mod.lawNumber >= 2 && mod.lawNumber <= 17) {
-      setShowLegea1Interactive(false);
-      setActiveModule(null);
       setInteractiveLawNumber(mod.lawNumber);
     } else {
-      setShowLegea1Interactive(false);
-      setInteractiveLawNumber(null);
       setActiveModule(mod);
     }
   }
@@ -1876,6 +2361,11 @@ export default function App() {
   ];
 
   const visibleChannelMessages = messages.filter(m => m.channel === chatChannel);
+  const filteredLessons = lessons.filter(l => {
+    if (l.pdf_url) return false;
+    if (selectedLawFilter === 'all') return true;
+    return Number(l.law_number) === Number(selectedLawFilter);
+  });
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -1983,7 +2473,6 @@ export default function App() {
 
         {tab === 'lessons' && (
           <div className="space-y-6">
-            {/* Explorer Interactiv pentru toate cele 17 Legi */}
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -2046,8 +2535,37 @@ export default function App() {
               )}
             </div>
 
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-black uppercase text-slate-600">Filtrează lecțiile după lege:</span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedLawFilter('all')}
+                  className={`px-3 py-1 rounded-xl text-xs font-bold ${
+                    selectedLawFilter === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  Toate
+                </button>
+                {LAWS_DETAILED_CATALOG.map(item => (
+                  <button
+                    key={item.lawNumber}
+                    type="button"
+                    onClick={() => setSelectedLawFilter(item.lawNumber)}
+                    className={`px-2.5 py-1 rounded-xl text-xs font-bold ${
+                      Number(selectedLawFilter) === item.lawNumber
+                        ? 'bg-[#F5B800] text-slate-950'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    L{item.lawNumber}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="space-y-4">
-              {lessons.filter(l => !l.pdf_url).map((l, idx) => {
+              {filteredLessons.map((l, idx) => {
                 const isLocked = !isPaid && idx >= 3;
                 const done = completedIds.includes(l.id);
 
@@ -2149,6 +2667,26 @@ export default function App() {
                 onCompleteLesson={handleCompleteModuleOrLaw1}
                 completedLessons={completedIds}
               />
+            ) : showVarInteractive ? (
+              <VarAnalysisModule
+                onBack={() => setShowVarInteractive(false)}
+                onGoToSubscriptions={() => {
+                  setShowVarInteractive(false);
+                  navigateTo('subs');
+                }}
+                onEarnXp={handleCompleteModuleOrLaw1}
+                completedIds={completedIds}
+              />
+            ) : showAmendments2026Interactive ? (
+              <Amendments2026Module
+                onBack={() => setShowAmendments2026Interactive(false)}
+                onGoToSubscriptions={() => {
+                  setShowAmendments2026Interactive(false);
+                  navigateTo('subs');
+                }}
+                onEarnXp={handleCompleteModuleOrLaw1}
+                completedIds={completedIds}
+              />
             ) : interactiveLawNumber ? (
               <InteractiveLawExplorer
                 lawNumber={interactiveLawNumber}
@@ -2165,15 +2703,16 @@ export default function App() {
                 <div className="bg-[#FFFFFF] p-5 rounded-2xl border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="font-black text-lg text-[#0F172A]">
-                      Module de Pregătire IFAB (18 Module)
+                      Module de Pregătire IFAB (19 Module)
                     </h2>
                     <p className="text-xs text-slate-600">
                       Plan activ: <strong className="uppercase">{normalizedPlan}</strong> •{' '}
-                      {maxAllowedModules === 18
-                        ? 'Ai acces la toate cele 18 module și la simulările interactive Legile 1–17.'
+                      {maxAllowedModules === 19
+                        ? 'Ai acces la toate cele 19 module (inclusiv VAR 2026/27 și Modificările Esențiale 2026/27).'
                         : maxAllowedModules === 5
                         ? 'Planul Standard permite deschiderea primelor 5 module (inclusiv Legea 1).'
                         : 'Planul Basic permite accesul la primele 3 module.'}
+                      {selectedModule ? ` • Selectat: Modulul ${selectedModule.order_index}` : ''}
                     </p>
                   </div>
 
@@ -2205,7 +2744,7 @@ export default function App() {
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
                       <div>
                         <span className="text-xs font-black uppercase text-[#F59E0B]">
-                          Modulul {activeModule.order_index} / 18
+                          Modulul {activeModule.order_index} / 19
                         </span>
                         <h3 className="font-black text-xl text-[#0F172A] mt-0.5">{activeModule.title}</h3>
                       </div>
@@ -2235,13 +2774,18 @@ export default function App() {
                       const isDone =
                         completedIds.includes(mod.id) ||
                         completedIds.includes(`lege-${mod.order_index}-interactiv`) ||
-                        (mod.isLaw1 && completedIds.includes('legea-1-terenul-de-joc'));
+                        (mod.isLaw1 && completedIds.includes('legea-1-terenul-de-joc')) ||
+                        (mod.isVarModule && completedIds.includes('modul-18-var-interactiv')) ||
+                        (mod.isAmendments2026 && completedIds.includes('modul-19-modificari-2026-2027'));
                       const isSelected = selectedModuleNumber === mod.order_index;
 
                       return (
                         <div
                           key={mod.id}
-                          onClick={() => setSelectedModuleNumber(mod.order_index)}
+                          onClick={() => {
+                            setSelectedModule(mod);
+                            setSelectedModuleNumber(mod.order_index);
+                          }}
                           className={`relative bg-[#FFFFFF] p-5 rounded-2xl border flex flex-col justify-between gap-3 cursor-pointer transition ${
                             isSelected ? 'border-[#F5B800] ring-2 ring-[#FEF3C7]' : 'border-[#E5E7EB]'
                           }`}
@@ -2287,7 +2831,9 @@ export default function App() {
                               }}
                               className="w-full py-2 rounded-xl bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] font-black text-xs transition"
                             >
-                              {mod.isLaw1 ? 'Deschide Modulul Interactiv →' : `Deschide Modulul ${mod.order_index} →`}
+                              {mod.isLaw1 || mod.isVarModule || mod.isAmendments2026
+                                ? 'Deschide Modulul Interactiv →'
+                                : `Deschide Modulul ${mod.order_index} →`}
                             </button>
                           )}
                         </div>
@@ -2897,10 +3443,92 @@ export default function App() {
 
             <form onSubmit={addLessonAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h3 className="font-bold">3. Adaugă Lecție Nouă</h3>
-              <input required placeholder="Titlu lecție" value={newLesson.title} onChange={e => setNewLesson({ ...newLesson, title: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <div className="grid sm:grid-cols-4 gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={17}
+                  required
+                  placeholder="Legea (1-17)"
+                  value={newLesson.law_number}
+                  onChange={e => setNewLesson({ ...newLesson, law_number: e.target.value })}
+                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  required
+                  placeholder="Titlu lecție"
+                  value={newLesson.title}
+                  onChange={e => setNewLesson({ ...newLesson, title: e.target.value })}
+                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
               <textarea required placeholder="Conținut și explicații faze..." value={newLesson.content} onChange={e => setNewLesson({ ...newLesson, content: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs">Salvează Lecția</button>
             </form>
+
+            {editingLesson && (
+              <form onSubmit={saveEditedLesson} className="bg-amber-50 p-5 rounded-2xl border border-amber-300 space-y-3">
+                <h3 className="font-bold text-sm text-amber-950">Editează Lecția: {editingLesson.title}</h3>
+                <div className="grid sm:grid-cols-4 gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={17}
+                    required
+                    value={editingLesson.law_number}
+                    onChange={e => setEditingLesson({ ...editingLesson, law_number: e.target.value })}
+                    className="px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
+                  />
+                  <input
+                    required
+                    value={editingLesson.title}
+                    onChange={e => setEditingLesson({ ...editingLesson, title: e.target.value })}
+                    className="sm:col-span-3 px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
+                  />
+                </div>
+                <textarea
+                  required
+                  rows={4}
+                  value={editingLesson.content}
+                  onChange={e => setEditingLesson({ ...editingLesson, content: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
+                />
+                <div className="flex gap-2">
+                  <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Salvează</button>
+                  <button type="button" onClick={() => setEditingLesson(null)} className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">Anulează</button>
+                </div>
+              </form>
+            )}
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+              <h3 className="font-bold">Gestiune Lecții Existente ({lessons.filter(l => !l.pdf_url).length})</h3>
+              <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                {lessons.filter(l => !l.pdf_url).map(l => (
+                  <div key={l.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs">
+                    <div>
+                      <span className="font-bold text-amber-700">Legea {l.law_number} • </span>
+                      <span className="font-semibold text-slate-900">{l.title}</span>
+                    </div>
+                    <div className="flex gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setEditingLesson(l)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold"
+                      >
+                        Editează
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteLessonAdmin(l.id)}
+                        className="px-2.5 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold"
+                      >
+                        Șterge
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
 
             <form onSubmit={addQuestionAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h3 className="font-bold">4. Adaugă Întrebare în Bancă</h3>
