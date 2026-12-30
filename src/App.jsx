@@ -300,8 +300,7 @@ export default function App() {
       content: chatText,
       created_at: new Date().toISOString()
     };
-    setMessages([...messages, msg]);
-    setChatText('');
+    
     if (user) await supabase.from('messages').insert(msg);
   }
     async function sendPrioritySupport(e) {
