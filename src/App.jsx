@@ -503,6 +503,27 @@ export default function App() {
 
   const progressPct = Math.round((completedIds.length / Math.max(lessons.length, 1)) * 100);
   const avgScore = history.length ? (history.reduce((a, b) => a + b.score, 0) / history.length).toFixed(1) : '0.0';
+  const navigateTo = (tabId) => {
+  setTab(tabId);
+  if (window.location.hash !== '#' + tabId) {
+    window.history.pushState({ tab: tabId }, '', '#' + tabId);
+  }
+};
+
+useEffect(() => {
+  const handlePopState = (event) => {
+    const tabFromState = event.state?.tab;
+    const tabFromHash = window.location.hash.replace('#', '');
+    setTab(tabFromState || tabFromHash || 'dashboard');
+  };
+
+  const initialTab = window.location.hash.replace('#', '') || 'dashboard';
+  window.history.replaceState({ tab: initialTab }, '', '#' + initialTab);
+  setTab(initialTab);
+
+  window.addEventListener('popstate', handlePopState);
+  return () => window.removeEventListener('popstate', handlePopState);
+}, []);
   if (resettingPassword) {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
@@ -564,27 +585,7 @@ export default function App() {
       </div>
     );
   }
-const navigateTo = (tabId) => {
-  setTab(tabId);
-  if (window.location.hash !== '#' + tabId) {
-    window.history.pushState({ tab: tabId }, '', '#' + tabId);
-  }
-};
 
-useEffect(() => {
-  const handlePopState = (event) => {
-    const tabFromState = event.state?.tab;
-    const tabFromHash = window.location.hash.replace('#', '');
-    setTab(tabFromState || tabFromHash || 'dashboard');
-  };
-
-  const initialTab = window.location.hash.replace('#', '') || 'dashboard';
-  window.history.replaceState({ tab: initialTab }, '', '#' + initialTab);
-  setTab(initialTab);
-
-  window.addEventListener('popstate', handlePopState);
-  return () => window.removeEventListener('popstate', handlePopState);
-}, []);
   const navItems = [
     { id: 'dashboard', label: 'Panou Arbitru', icon: Shield },
     { id: 'lessons', label: 'Legile Jocului', icon: BookOpen },
