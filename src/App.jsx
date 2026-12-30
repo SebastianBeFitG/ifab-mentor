@@ -524,6 +524,50 @@ useEffect(() => {
   window.addEventListener('popstate', handlePopState);
   return () => window.removeEventListener('popstate', handlePopState);
 }, []);
+  const [chatToast, setChatToast] = useState(null);
+
+useEffect(() => {
+  if (!user || !supabase) return;
+
+  const channel = supabase
+    .channel('ifab-mentor-messages')
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'messages' },
+      (payload) => {
+        const msg = payload.new;
+        if (!msg) return;
+
+        setMessages((prev) => {
+          const alreadyExists = prev.some((m) =>
+            (msg.id && m.id && m.id === msg.id) ||
+            (m.created_at === msg.created_at &&
+              m.content === msg.content &&
+              m.user_id === msg.user_id)
+          );
+          return alreadyExists ? prev : [...prev, msg];
+        });
+
+        if (msg.user_id && msg.user_id !== user.id) {
+          setChatToast({
+            id: msg.id || `${msg.created_at}-${msg.user_id}`,
+            sender: msg.sender_name || 'Arbitru',
+            channel: msg.channel || '#general',
+            text: msg.content || '',
+          });
+        }
+      }
+    )
+    .subscribe();
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}, [user]);
+useEffect(() => {
+  if (!chatToast) return;
+  const timer = setTimeout(() => setChatToast(null), 4000);
+  return () => clearTimeout(timer);
+}, [chatToast]);
   if (resettingPassword) {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
@@ -600,6 +644,33 @@ useEffect(() => {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
+      {chatToast && (
+  <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md bg-[#111111] text-white border border-[#FFC107] rounded-2xl p-3.5 shadow-xl flex items-start justify-between gap-3">
+    <button
+      type="button"
+      onClick={() => {
+        setChatToast(null);
+        navigateTo('chat');
+      }}
+      className="text-left flex-1"
+    >
+      <div className="text-xs font-bold text-[#FFC107]">
+        {chatToast.sender} · {chatToast.channel}
+      </div>
+      <div className="text-sm text-white/95 line-clamp-2 mt-0.5">
+        {chatToast.text}
+      </div>
+    </button>
+    <button
+      type="button"
+      onClick={() => setChatToast(null)}
+      className="text-xs text-white/70 px-2 py-1"
+      aria-label="Închide"
+    >
+      ✕
+    </button>
+  </div>
+)}
       <header className="bg-white border-b border-slate-200 px-4 py-3 sticky top-0 z-20">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <Logo />
