@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   BookOpen, CheckCircle, Clock, Award, CreditCard, Shield, Users,
   MessageSquare, Calendar, LogOut, FileText, Send, RefreshCw, Trophy, Lock
@@ -44,7 +44,6 @@ export default function App() {
   const [quizResult, setQuizResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [screenBlocked, setScreenBlocked] = useState(false);
-  const messagesEndRef = useRef(null);
   const [modulesList, setModulesList] = useState([]);
   const [activeModule, setActiveModule] = useState(null);
   const [newModule, setNewModule] = useState({ order_index: 1, title: '', content: '' });
@@ -72,9 +71,6 @@ export default function App() {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [quizActive]);
-  useEffect(() => {
-  messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-}, [messages, chatChannel]);
   const [resettingPassword, setResettingPassword] = useState(false);
   const [newPassword, setNewPassword] = useState('');
 
@@ -301,9 +297,10 @@ export default function App() {
       user_id: user?.id,
       sender_name: profile?.full_name || user?.email || 'Arbitru',
       channel: chatChannel,
-      content: chatText.trim(),
+      content: chatText,
       created_at: new Date().toISOString()
     };
+    setMessages([...messages, msg]);
     setChatText('');
     if (user) await supabase.from('messages').insert(msg);
   }
