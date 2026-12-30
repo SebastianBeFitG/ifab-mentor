@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   BookOpen, CheckCircle, Clock, Award, CreditCard, Shield, Users,
   MessageSquare, Calendar, LogOut, FileText, Send, RefreshCw, Trophy, Lock
@@ -6,18 +6,40 @@ import {
 import { supabase, PDF_BUCKET } from './supabase';
 import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './data';
 import Legea1Module from './components/Legea1Module';
+
 function Logo() {
   return (
     <div className="flex items-center select-none">
-      <img 
-        src="/logo.png" 
-        alt="IFAB Mentor" 
-        className="h-14 w-auto object-contain" 
+      <img
+        src="/logo.png"
+        alt="IFAB Mentor"
+        className="h-14 w-auto object-contain"
       />
     </div>
   );
 }
 
+function getMessageKey(m) {
+  if (m?.id !== undefined && m?.id !== null) return `id-${m.id}`;
+  return `${m?.user_id || ''}|${m?.channel || ''}|${m?.sender_name || ''}|${m?.content || ''}|${m?.created_at || ''}`;
+}
+
+function mergeUniqueMessages(existingList, incomingList) {
+  const map = new Map();
+  for (const item of existingList || []) {
+    if (!item) continue;
+    map.set(getMessageKey(item), item);
+  }
+  for (const item of incomingList || []) {
+    if (!item) continue;
+    const key = getMessageKey(item);
+    const prev = map.get(key);
+    map.set(key, prev ? { ...prev, ...item } : item);
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => new Date(a?.created_at || 0).getTime() - new Date(b?.created_at || 0).getTime()
+  );
+}
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -37,6 +59,9 @@ export default function App() {
   const [pdfUrl, setPdfUrl] = useState('');
   const [selectedModule, setSelectedModule] = useState(null);
   const [questions, setQuestions] = useState(SEED_QUESTIONS);
+
+  // Selectare test ("Test 1", "Test 2", etc.)
+  const [selectedTestNumber, setSelectedTestNumber] = useState(1);
   const [quizActive, setQuizActive] = useState(false);
   const [quizList, setQuizList] = useState([]);
   const [answers, setAnswers] = useState({});
@@ -48,6 +73,18 @@ export default function App() {
   const [activeModule, setActiveModule] = useState(null);
   const [newModule, setNewModule] = useState({ order_index: 1, title: '', content: '' });
   const [editingModule, setEditingModule] = useState(null);
+
+  const messagesEndRef = useRef(null);
+  const tabRef = useRef(tab);
+  const userIdRef = useRef(null);
+
+  useEffect(() => {
+    tabRef.current = tab;
+  }, [tab]);
+
+  useEffect(() => {
+    userIdRef.current = user?.id || null;
+  }, [user]);
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -71,6 +108,7 @@ export default function App() {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [quizActive]);
+
   const [resettingPassword, setResettingPassword] = useState(false);
   const [newPassword, setNewPassword] = useState('');
 
@@ -85,23 +123,86 @@ export default function App() {
   const [chatChannel, setChatChannel] = useState('general');
   const [chatText, setChatText] = useState('');
   const [supportMsg, setSupportMsg] = useState('');
+  const [chatPopup, setChatPopup] = useState(null);
 
   const [allUsers, setAllUsers] = useState([]);
   const [newLesson, setNewLesson] = useState({ law_number: 11, title: '', content: '' });
   const [newQ, setNewQ] = useState({ law_number: 11, question_text: '', o0: '', o1: '', o2: '', o3: '', correct_index: 0, explanation: '' });
+
+  const isAdmin = profile?.role === 'admin' || user?.email === 'gsebastianbefit@gmail.com';
+  const pendingRequests = allUsers.filter(u => u.requested_plan);
+  const daysLeft = profile?.plan_expires_at ? Math.max(0, Math.ceil((new Date(profile.plan_expires_at) - new Date()) / (1000 * 60 * 60 * 24))) : null;
+  const isPaid = isAdmin || profile?.subscription_plan === 'Standard' || profile?.subscription_plan === 'Premium';
+
+  const progressPct = Math.round((completedIds.length / Math.max(lessons.length, 1)) * 100);
+  const avgScore = history.length ? (history.reduce((a, b) => a + b.score, 0) / history.length).toFixed(1) : '0.0';
+
+  const testPresets = [
+    { id: 1, label: 'Test 1', subtitle: 'Simulare completă 20 întrebări IFAB', requiresPaid: false },
+    { id: 2, label: 'Test 2', subtitle: 'Faze de joc & aplicare regulamentară', requiresPaid: true },
+    { id: 3, label: 'Test 3', subtitle: 'Evaluare avansată promovare lot', requiresPaid: true }
+  ];
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) loadUserData(session.user);
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_ev, session) => {
-            if (_ev === 'PASSWORD_RECOVERY') setResettingPassword(true);
-
+      if (_ev === 'PASSWORD_RECOVERY') setResettingPassword(true);
       if (session?.user) loadUserData(session.user);
-      else { setUser(null); setProfile(null); }
+      else {
+        setUser(null);
+        setProfile(null);
+      }
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  // Abonament Realtime pentru mesaje fără dubluri + pop-up când nu ești pe tab-ul chat
+  useEffect(() => {
+    if (!user || !supabase?.channel) return;
+    const channel = supabase
+      .channel('ifab-mentor-messages-live')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages' },
+        (payload) => {
+          const incoming = payload?.new;
+          if (!incoming) return;
+          setMessages(prev => mergeUniqueMessages(prev, [incoming]));
+
+          const isPrivateSupport = incoming.channel?.startsWith('support-reply-') || incoming.channel === 'support';
+          const isFromOtherUser = incoming.user_id && incoming.user_id !== userIdRef.current;
+
+          if (!isPrivateSupport && isFromOtherUser && tabRef.current !== 'chat') {
+            setChatPopup({
+              id: incoming.id || Date.now(),
+              sender: incoming.sender_name || 'Arbitru',
+              channel: incoming.channel || 'general',
+              content: incoming.content || ''
+            });
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!chatPopup) return;
+    const timer = setTimeout(() => setChatPopup(null), 6000);
+    return () => clearTimeout(timer);
+  }, [chatPopup]);
+
+  // Derulare automată la finalul listei de mesaje
+  useEffect(() => {
+    if (tab !== 'chat') return;
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, chatChannel, tab]);
+
   async function handleUpdatePassword(e) {
     e.preventDefault();
     if (newPassword.length < 6) return alert('Parola trebuie să aibă minim 6 caractere.');
@@ -111,9 +212,13 @@ export default function App() {
     setResettingPassword(false);
     setNewPassword('');
   }
+
   useEffect(() => {
     if (!quizActive) return;
-    if (timeLeft <= 0) { finishQuiz(); return; }
+    if (timeLeft <= 0) {
+      finishQuiz();
+      return;
+    }
     const t = setInterval(() => setTimeLeft(s => s - 1), 1000);
     return () => clearInterval(t);
   }, [quizActive, timeLeft]);
@@ -135,33 +240,38 @@ export default function App() {
         if (usersList) setAllUsers(usersList);
       }
     }
+
     const { data: dbLessons } = await supabase.from('lessons').select('*').order('order_index');
     if (dbLessons?.length) {
       setLessons(dbLessons);
       const foundPdf = dbLessons.find(x => x.pdf_url)?.pdf_url;
       if (foundPdf) setPdfUrl(foundPdf);
     }
-        const { data: dbModules } = await supabase.from('modules').select('*').order('order_index', { ascending: true });
+
+    const { data: dbModules } = await supabase.from('modules').select('*').order('order_index', { ascending: true });
     if (dbModules) setModulesList(dbModules);
 
     const { data: dbQ } = await supabase.from('questions').select('*');
     if (dbQ?.length) setQuestions(dbQ);
-        const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+
+    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
     await supabase.from('test_results').delete().eq('user_id', u.id).lt('completed_at', tenDaysAgo);
 
     const { data: dbRes } = await supabase.from('test_results').select('*').eq('user_id', u.id).order('completed_at', { ascending: false });
     if (dbRes) setHistory(dbRes);
+
     const { data: dbMatches } = await supabase.from('matches').select('*').eq('user_id', u.id).order('match_date', { ascending: false });
     if (dbMatches) setMatches(dbMatches);
-        const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString();
+
+    const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString();
     await supabase.from('messages').delete().like('channel', 'support%').lt('created_at', fourDaysAgo);
-     const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
     await supabase.from('messages').delete().not('channel', 'like', 'support%').lt('created_at', twoDaysAgo);
 
     const { data: dbMsgs } = await supabase.from('messages').select('*').order('created_at', { ascending: true });
-    if (dbMsgs) setMessages(dbMsgs);
-
+    if (dbMsgs) setMessages(prev => mergeUniqueMessages(prev, dbMsgs));
   }
+
   async function toggleLessonDone(id) {
     const updated = completedIds.includes(id) ? completedIds.filter(x => x !== id) : [...completedIds, id];
     setCompletedIds(updated);
@@ -198,7 +308,16 @@ export default function App() {
     }
   }
 
-      function startQuiz() {
+  function startQuiz(testNumber = selectedTestNumber) {
+    const chosenTest = testPresets.find(t => t.id === testNumber) || testPresets[0];
+    setSelectedTestNumber(chosenTest.id);
+
+    if (chosenTest.requiresPaid && !isPaid) {
+      alert(`${chosenTest.label} este disponibil de la abonamentul Standard / Premium. Alege un plan pentru deblocare.`);
+      setTab('subs');
+      return;
+    }
+
     const currentPlan = profile?.subscription_plan || 'Basic';
     if (!isAdmin && currentPlan !== 'Premium') {
       const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -212,8 +331,16 @@ export default function App() {
         return;
       }
     }
-    const pool = [...questions].sort(() => Math.random() - 0.5);
-    const list = Array.from({ length: 20 }, (_, i) => pool[i % pool.length]);
+
+    const rotatedPool = [...questions];
+    if (rotatedPool.length > 1) {
+      const offset = ((chosenTest.id - 1) * 5) % rotatedPool.length;
+      for (let i = 0; i < offset; i++) {
+        rotatedPool.push(rotatedPool.shift());
+      }
+    }
+    const shuffled = rotatedPool.sort(() => Math.random() - 0.5);
+    const list = Array.from({ length: 20 }, (_, i) => shuffled[i % shuffled.length]);
     setQuizList(list);
     setAnswers({});
     setTimeLeft(1800);
@@ -228,7 +355,13 @@ export default function App() {
       if (answers[idx] === q.correct_index) score++;
     });
     const passed = score >= 15;
-    const res = { score, total_questions: 20, passed, completed_at: new Date().toISOString() };
+    const res = {
+      score,
+      total_questions: 20,
+      passed,
+      test_label: `Test ${selectedTestNumber}`,
+      completed_at: new Date().toISOString()
+    };
     setQuizResult(res);
     setHistory([res, ...history]);
     if (user) {
@@ -236,7 +369,7 @@ export default function App() {
     }
   }
 
-    async function handlePdfUpload(e) {
+  async function handlePdfUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
     const cleanTitle = file.name.replace(/\.pdf$/i, '');
@@ -258,6 +391,7 @@ export default function App() {
       alert('Eroare upload: ' + error.message);
     }
   }
+
   async function deletePdf(doc) {
     if (!window.confirm(`Sigur vrei să ștergi documentul „${doc.title}”?`)) return;
     if (doc.pdf_url) {
@@ -269,7 +403,6 @@ export default function App() {
     }
     setLessons(lessons.filter(x => x.id !== doc.id));
   }
-
 
   async function addMatch(e) {
     e.preventDefault();
@@ -292,34 +425,62 @@ export default function App() {
 
   async function sendMessage(e) {
     e.preventDefault();
-    if (!chatText.trim()) return;
+    const cleanText = chatText.trim();
+    if (!cleanText) return;
     const msg = {
       user_id: user?.id,
       sender_name: profile?.full_name || user?.email || 'Arbitru',
       channel: chatChannel,
-      content: chatText,
+      content: cleanText,
       created_at: new Date().toISOString()
     };
-    setMessages([...messages, msg]);
     setChatText('');
-    if (user) await supabase.from('messages').insert(msg);
+    setMessages(prev => mergeUniqueMessages(prev, [msg]));
+
+    if (user) {
+      const { data: inserted } = await supabase
+        .from('messages')
+        .insert(msg)
+        .select()
+        .single();
+      if (inserted) {
+        setMessages(prev =>
+          mergeUniqueMessages(
+            prev.filter(item => getMessageKey(item) !== getMessageKey(msg)),
+            [inserted]
+          )
+        );
+      }
+    }
   }
-    async function sendPrioritySupport(e) {
+
+  async function sendPrioritySupport(e) {
     e.preventDefault();
-    if (!supportMsg.trim()) return;
+    const cleanSupport = supportMsg.trim();
+    if (!cleanSupport) return;
     const msg = {
       user_id: user?.id,
       sender_name: `${profile?.full_name || user?.email} (PREMIUM)`,
       channel: 'support',
-      content: supportMsg,
+      content: cleanSupport,
       created_at: new Date().toISOString()
     };
-    setMessages([...messages, msg]);
-    const textToSend = supportMsg;
+    setMessages(prev => mergeUniqueMessages(prev, [msg]));
+    const textToSend = cleanSupport;
     setSupportMsg('');
-    if (user) await supabase.from('messages').insert(msg);
+    if (user) {
+      const { data: inserted } = await supabase.from('messages').insert(msg).select().single();
+      if (inserted) {
+        setMessages(prev =>
+          mergeUniqueMessages(
+            prev.filter(item => getMessageKey(item) !== getMessageKey(msg)),
+            [inserted]
+          )
+        );
+      }
+    }
 
-        fetch('https://api.web3forms.com/submit', {
+    fetch('https://api.web3forms.com/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({
@@ -334,6 +495,7 @@ export default function App() {
 
     alert('Întrebarea ta prioritară a fost trimisă către mentor! Vei primi răspuns în cel mai scurt timp.');
   }
+
   const [replyTexts, setReplyTexts] = useState({});
 
   async function replyPrioritySupport(targetUserId, msgIndex) {
@@ -343,14 +505,25 @@ export default function App() {
       user_id: user?.id,
       sender_name: 'Mentor IFAB (Admin)',
       channel: 'support-reply-' + targetUserId,
-      content: text,
+      content: text.trim(),
       created_at: new Date().toISOString()
     };
-    setMessages([...messages, replyMsg]);
+    setMessages(prev => mergeUniqueMessages(prev, [replyMsg]));
     setReplyTexts({ ...replyTexts, [msgIndex]: '' });
-    if (user) await supabase.from('messages').insert(replyMsg);
+    if (user) {
+      const { data: inserted } = await supabase.from('messages').insert(replyMsg).select().single();
+      if (inserted) {
+        setMessages(prev =>
+          mergeUniqueMessages(
+            prev.filter(item => getMessageKey(item) !== getMessageKey(replyMsg)),
+            [inserted]
+          )
+        );
+      }
+    }
     alert('Răspunsul privat a fost trimis și va fi vizibil doar pentru acest membru (timp de 4 zile)!');
   }
+
   async function addLessonAdmin(e) {
     e.preventDefault();
     if (!newLesson.title) return;
@@ -359,6 +532,7 @@ export default function App() {
     setNewLesson({ law_number: 11, title: '', content: '' });
     await supabase.from('lessons').insert({ law_number: item.law_number, title: item.title, content: item.content, pdf_url: pdfUrl });
   }
+
   const [editingLesson, setEditingLesson] = useState(null);
 
   async function saveEditedLesson(e) {
@@ -399,12 +573,14 @@ export default function App() {
       correct_index: item.correct_index, explanation: item.explanation
     });
   }
+
   async function deleteQuestionAdmin(questionId) {
     if (!window.confirm('Sigur vrei să ștergi definitiv această întrebare din baza de date?')) return;
     const { error } = await supabase.from('questions').delete().eq('id', questionId);
     if (error) return alert('Eroare la ștergere: ' + error.message);
     setQuestions(questions.filter(q => q.id !== questionId));
   }
+
   async function addModuleAdmin(e) {
     e.preventDefault();
     if (!newModule.title.trim() || !newModule.content.trim()) return;
@@ -455,7 +631,7 @@ export default function App() {
     if (activeModule?.id === moduleId) setActiveModule(null);
   }
 
-      async function requestPlan(planName) {
+  async function requestPlan(planName) {
     if (!user) return;
     await supabase.from('profiles').update({ requested_plan: planName }).eq('id', user.id);
     setProfile({ ...profile, requested_plan: planName });
@@ -476,12 +652,11 @@ export default function App() {
     alert(`Cererea pentru planul ${planName} a fost trimisă! Administratorul a fost notificat pe email.`);
   }
 
-
-   async function adminApprovePlan(targetUserId, planName) {
+  async function adminApprovePlan(targetUserId, planName) {
     let expiresAt = null;
     if (planName !== 'Basic') {
       const inputDays = window.prompt(`Pentru câte zile activezi planul ${planName}?`, '30');
-      if (inputDays === null) return; // Anulează dacă apeși Cancel
+      if (inputDays === null) return;
       const days = Math.max(1, parseInt(inputDays, 10) || 30);
       expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     }
@@ -495,35 +670,29 @@ export default function App() {
     alert(`Planul ${planName} a fost activat și salvat în baza de date!`);
   }
 
-
-  const isAdmin = profile?.role === 'admin' || user?.email === 'gsebastianbefit@gmail.com';
-  const pendingRequests = allUsers.filter(u => u.requested_plan);
-  const daysLeft = profile?.plan_expires_at ? Math.max(0, Math.ceil((new Date(profile.plan_expires_at) - new Date()) / (1000 * 60 * 60 * 24))) : null;
-  const isPaid = isAdmin || profile?.subscription_plan === 'Standard' || profile?.subscription_plan === 'Premium';
-
-  const progressPct = Math.round((completedIds.length / Math.max(lessons.length, 1)) * 100);
-  const avgScore = history.length ? (history.reduce((a, b) => a + b.score, 0) / history.length).toFixed(1) : '0.0';
   const navigateTo = (tabId) => {
-  setTab(tabId);
-  if (window.location.hash !== '#' + tabId) {
-    window.history.pushState({ tab: tabId }, '', '#' + tabId);
-  }
-};
-
-useEffect(() => {
-  const handlePopState = (event) => {
-    const tabFromState = event.state?.tab;
-    const tabFromHash = window.location.hash.replace('#', '');
-    setTab(tabFromState || tabFromHash || 'dashboard');
+    setTab(tabId);
+    if (tabId === 'chat') setChatPopup(null);
+    if (window.location.hash !== '#' + tabId) {
+      window.history.pushState({ tab: tabId }, '', '#' + tabId);
+    }
   };
 
-  const initialTab = window.location.hash.replace('#', '') || 'dashboard';
-  window.history.replaceState({ tab: initialTab }, '', '#' + initialTab);
-  setTab(initialTab);
+  useEffect(() => {
+    const handlePopState = (event) => {
+      const tabFromState = event.state?.tab;
+      const tabFromHash = window.location.hash.replace('#', '');
+      setTab(tabFromState || tabFromHash || 'dashboard');
+    };
 
-  window.addEventListener('popstate', handlePopState);
-  return () => window.removeEventListener('popstate', handlePopState);
-}, []);
+    const initialTab = window.location.hash.replace('#', '') || 'dashboard';
+    window.history.replaceState({ tab: initialTab }, '', '#' + initialTab);
+    setTab(initialTab);
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   if (resettingPassword) {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
@@ -595,17 +764,51 @@ useEffect(() => {
     { id: 'matches', label: 'Meciuri FRF/AJF', icon: Calendar },
     { id: 'chat', label: 'Chat Arbitri', icon: MessageSquare },
     { id: 'subs', label: 'Abonamente', icon: CreditCard },
-       ...(isAdmin ? [{ id: 'admin', label: pendingRequests.length > 0 ? `Admin (${pendingRequests.length} cereri)` : 'Admin', icon: Users }] : [])
+    ...(isAdmin ? [{ id: 'admin', label: pendingRequests.length > 0 ? `Admin (${pendingRequests.length} cereri)` : 'Admin', icon: Users }] : [])
   ];
+
+  const visibleChannelMessages = messages.filter(m => m.channel === chatChannel);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
+      {/* Pop-up mesaj nou când utilizatorul nu este pe pagina Chat */}
+      {chatPopup && tab !== 'chat' && (
+        <div className="fixed bottom-4 right-4 z-50 max-w-sm w-[calc(100%-2rem)] bg-slate-900 text-white p-4 rounded-2xl shadow-2xl border border-amber-400/60 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black text-[#F5B800]">
+              Mesaj nou în #{chatPopup.channel}
+            </span>
+            <button
+              type="button"
+              onClick={() => setChatPopup(null)}
+              className="text-xs text-slate-400 hover:text-white font-bold"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="text-xs font-bold text-slate-100">{chatPopup.sender}</div>
+          <p className="text-xs text-slate-300 line-clamp-2">{chatPopup.content}</p>
+          <div className="pt-1 flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setChatChannel(chatPopup.channel);
+                navigateTo('chat');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-[#F5B800] text-slate-950 font-black text-xs"
+            >
+              Deschide Chat
+            </button>
+          </div>
+        </div>
+      )}
+
       <header className="bg-white border-b border-slate-200 px-4 py-3 sticky top-0 z-20">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <Logo />
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">
-                            Plan: {profile?.subscription_plan || 'Basic'} {daysLeft !== null && profile?.subscription_plan !== 'Basic' ? `(${daysLeft} zile rămase)` : ''}
+              Plan: {profile?.subscription_plan || 'Basic'} {daysLeft !== null && profile?.subscription_plan !== 'Basic' ? `(${daysLeft} zile rămase)` : ''}
             </span>
             <span className="text-sm font-semibold text-slate-700 hidden sm:inline">{profile?.full_name || user.email}</span>
             <button onClick={() => supabase.auth.signOut()} className="p-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600">
@@ -617,7 +820,7 @@ useEffect(() => {
           {navItems.map(item => {
             const Icon = item.icon;
             return (
-              <button key={item.id} onClick={() => setTab(item.id)}
+              <button key={item.id} onClick={() => navigateTo(item.id)}
                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${tab === item.id ? 'bg-[#F5B800] text-slate-900' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
                 <Icon className="w-4 h-4" /> {item.label}
               </button>
@@ -627,12 +830,12 @@ useEffect(() => {
       </header>
 
       <main className="max-w-7xl w-full mx-auto p-4 sm:p-6 flex-1">
-                {daysLeft !== null && daysLeft <= 5 && profile?.subscription_plan !== 'Basic' && (
+        {daysLeft !== null && daysLeft <= 5 && profile?.subscription_plan !== 'Basic' && (
           <div className="mb-6 p-4 rounded-2xl bg-amber-100 border border-amber-400 text-amber-950 flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm font-bold">
               ⚠️ Abonamentul tău <span className="underline">{profile.subscription_plan}</span> expiră în {daysLeft === 0 ? 'mai puțin de 24 de ore' : `${daysLeft} zile`}!
             </div>
-            <button onClick={() => setTab('subs')} className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">
+            <button onClick={() => navigateTo('subs')} className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">
               Prelungește acum
             </button>
           </div>
@@ -645,8 +848,8 @@ useEffect(() => {
                 <h1 className="text-2xl font-black">Bun venit, {profile?.full_name || 'Arbitru'}!</h1>
                 <p className="text-slate-300 text-sm mt-1">Categorie: {profile?.category || 'Liga 4 / AJF'} • Pregătire promovare lot superior</p>
               </div>
-              <button onClick={() => { setTab('quiz'); startQuiz(); }} className="px-5 py-3 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm">
-                Începe Test 20 Întrebări
+              <button onClick={() => { navigateTo('quiz'); startQuiz(selectedTestNumber); }} className="px-5 py-3 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm">
+                Începe {testPresets.find(t => t.id === selectedTestNumber)?.label || 'Test 1'} (20 Întrebări)
               </button>
             </div>
             <div className="grid sm:grid-cols-3 gap-4">
@@ -668,7 +871,7 @@ useEffect(() => {
 
         {tab === 'lessons' && (
           <div className="space-y-6">
-                        <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
               <div>
                 <h2 className="font-black text-lg">Documente Oficiale — Legile Jocului & Ghiduri (PDF)</h2>
                 <p className="text-sm text-slate-500">Consultă și descarcă documentele oficiale încărcate de administrator.</p>
@@ -693,7 +896,7 @@ useEffect(() => {
               )}
             </div>
             <div className="space-y-4">
-                            {lessons.filter(l => !l.pdf_url).map((l, idx) => {
+              {lessons.filter(l => !l.pdf_url).map((l, idx) => {
                 const isLocked = !isPaid && idx >= 3;
                 const done = completedIds.includes(l.id);
 
@@ -709,13 +912,12 @@ useEffect(() => {
                           <p className="text-xs text-slate-500">Lecție blocată pe planul Basic (primele 3 sunt gratuite) • Necesită Standard sau Premium</p>
                         </div>
                       </div>
-                      <button onClick={() => setTab('subs')} className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs">
+                      <button onClick={() => navigateTo('subs')} className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs">
                         Solicită acces
                       </button>
                     </div>
                   );
                 }
-
 
                 return (
                   <div key={l.id} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-3">
@@ -736,7 +938,8 @@ useEffect(() => {
             </div>
           </div>
         )}
-                {tab === 'modules' && (
+
+        {tab === 'modules' && (
           <div className="space-y-4">
             <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -793,7 +996,7 @@ useEffect(() => {
                           <div className="font-black text-sm text-slate-900">Cumpără abonamentul Standard</div>
                           <p className="text-[11px] text-slate-600">Deblochează toate modulele de pregătire</p>
                           <button
-                            onClick={() => setTab('subs')}
+                            onClick={() => navigateTo('subs')}
                             className="px-4 py-1.5 rounded-xl bg-[#F5B800] text-slate-950 font-black text-xs"
                           >
                             Vezi Abonamentele
@@ -816,7 +1019,7 @@ useEffect(() => {
         )}
 
         {tab === 'quiz' && (
-                    <div
+          <div
             onContextMenu={e => e.preventDefault()}
             onCopy={e => e.preventDefault()}
             className="bg-white p-6 rounded-2xl border border-slate-200 select-none relative"
@@ -848,17 +1051,80 @@ useEffect(() => {
             )}
 
             {!quizActive && !quizResult && (
-              <div className="text-center py-8 space-y-4">
-                <Clock className="w-12 h-12 text-[#F5B800] mx-auto" />
-                <h2 className="text-2xl font-black">Examinare Cronometrată IFAB</h2>
-                <p className="text-slate-600 text-sm max-w-md mx-auto">20 de întrebări • Timp limită: 30 de minute • Prag de promovare: 15 răspunsuri corecte (75%).</p>
-                <button onClick={startQuiz} className="px-6 py-3 rounded-xl bg-[#F5B800] text-slate-900 font-bold">Pornește Testul Acum</button>
+              <div className="py-6 space-y-6">
+                <div className="text-center space-y-2">
+                  <Clock className="w-12 h-12 text-[#F5B800] mx-auto" />
+                  <h2 className="text-2xl font-black">Examinare Cronometrată IFAB</h2>
+                  <p className="text-slate-600 text-sm max-w-md mx-auto">
+                    Alege testul dorit • 20 de întrebări • Timp limită: 30 de minute • Prag de promovare: 15 răspunsuri corecte (75%).
+                  </p>
+                </div>
+
+                {/* Selector Test 1, Test 2, Test 3 în funcție de abonament */}
+                <div className="grid sm:grid-cols-3 gap-4 max-w-4xl mx-auto">
+                  {testPresets.map(preset => {
+                    const lockedByPlan = preset.requiresPaid && !isPaid;
+                    const isSelected = selectedTestNumber === preset.id;
+                    return (
+                      <div
+                        key={preset.id}
+                        className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3 transition ${
+                          lockedByPlan
+                            ? 'bg-slate-50 border-slate-200 opacity-80'
+                            : isSelected
+                            ? 'bg-amber-50/70 border-[#F5B800]'
+                            : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-black text-base text-slate-900">{preset.label}</span>
+                            {lockedByPlan ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                                <Lock className="w-3 h-3" /> Standard+
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                                Disponibil
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-600">{preset.subtitle}</p>
+                        </div>
+
+                        {lockedByPlan ? (
+                          <button
+                            type="button"
+                            onClick={() => navigateTo('subs')}
+                            className="w-full py-2 rounded-xl bg-slate-900 text-white font-bold text-xs"
+                          >
+                            Deblochează abonamentul
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedTestNumber(preset.id);
+                              startQuiz(preset.id);
+                            }}
+                            className="w-full py-2.5 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs transition"
+                          >
+                            Pornește {preset.label}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
+
             {quizActive && (
               <div className="space-y-6">
                 <div className="flex justify-between items-center bg-slate-900 text-white p-4 rounded-xl sticky top-20 z-10">
-                  <span className="font-bold text-sm">Întrebări răspunse: {Object.keys(answers).length} / 20</span>
+                  <span className="font-bold text-sm">
+                    Test {selectedTestNumber} • Întrebări răspunse: {Object.keys(answers).length} / 20
+                  </span>
                   <span className={`font-mono font-black text-lg ${timeLeft < 180 ? 'text-red-400' : 'text-[#F5B800]'}`}>
                     {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
                   </span>
@@ -879,10 +1145,13 @@ useEffect(() => {
                 <button onClick={finishQuiz} className="w-full py-3.5 rounded-xl bg-[#16A34A] text-white font-bold">Trimite și Corectează Testul</button>
               </div>
             )}
+
             {quizResult && (
               <div className="space-y-6">
                 <div className={`p-6 rounded-2xl text-white ${quizResult.passed ? 'bg-[#16A34A]' : 'bg-red-600'}`}>
-                  <div className="text-2xl font-black">{quizResult.passed ? 'ADMIS — Pregătit de promovare!' : 'RESPINS — Mai exersează!'}</div>
+                  <div className="text-2xl font-black">
+                    {quizResult.test_label || `Test ${selectedTestNumber}`} • {quizResult.passed ? 'ADMIS — Pregătit de promovare!' : 'RESPINS — Mai exersează!'}
+                  </div>
                   <div className="text-sm mt-1">Scor obținut: {quizResult.score} / 20 ({quizResult.score * 5}%)</div>
                 </div>
                 {quizList.map((q, idx) => (
@@ -894,7 +1163,14 @@ useEffect(() => {
                     <div className="text-slate-600">{q.explanation}</div>
                   </div>
                 ))}
-                <button onClick={startQuiz} className="px-5 py-2.5 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm">Susține un nou test</button>
+                <div className="flex flex-wrap gap-3">
+                  <button onClick={() => startQuiz(selectedTestNumber)} className="px-5 py-2.5 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm">
+                    Reia Test {selectedTestNumber}
+                  </button>
+                  <button onClick={() => setQuizResult(null)} className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-sm">
+                    Alege alt test (Test 1 / Test 2 / Test 3)
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -959,7 +1235,7 @@ useEffect(() => {
                   <div className="font-bold text-sm text-slate-900">Certificat Digital Virtual cu numele tău</div>
                   <p className="text-xs text-slate-500">Treci la abonamentul Standard sau Premium pentru a-ți genera certificatul personalizat.</p>
                 </div>
-                <button onClick={() => setTab('subs')} className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs text-slate-950">
+                <button onClick={() => navigateTo('subs')} className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs text-slate-950">
                   Vezi Abonamentele
                 </button>
               </div>
@@ -1002,7 +1278,7 @@ useEffect(() => {
                   <div className="font-bold text-sm text-slate-900">Rapoarte de Promovare (Premium)</div>
                   <p className="text-xs text-slate-500">Disponibile exclusiv pentru membrii cu abonament Premium.</p>
                 </div>
-                <button onClick={() => setTab('subs')} className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs">
+                <button onClick={() => navigateTo('subs')} className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs">
                   Upgrade la Premium
                 </button>
               </div>
@@ -1014,7 +1290,10 @@ useEffect(() => {
                 <div className="space-y-2 text-xs">
                   {history.map((h, i) => (
                     <div key={i} className="flex justify-between p-2.5 rounded-xl bg-slate-50">
-                      <span>{new Date(h.completed_at).toLocaleDateString('ro-RO')}</span>
+                      <span>
+                        {h.test_label ? `${h.test_label} • ` : ''}
+                        {new Date(h.completed_at).toLocaleDateString('ro-RO')}
+                      </span>
                       <span className="font-bold">{h.score} / 20 ({h.score * 5}%)</span>
                       <span className={h.passed ? 'text-[#16A34A] font-bold' : 'text-red-600 font-bold'}>{h.passed ? 'ADMIS' : 'RESPINS'}</span>
                     </div>
@@ -1024,6 +1303,7 @@ useEffect(() => {
             )}
           </div>
         )}
+
         {tab === 'matches' && (
           <div className="space-y-6">
             <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-4">
@@ -1081,12 +1361,13 @@ useEffect(() => {
               ))}
             </div>
             <div className="h-72 overflow-y-auto space-y-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-              {messages.filter(m => m.channel === chatChannel).map((m, i) => (
-                <div key={i} className="bg-white p-2.5 rounded-xl border border-slate-100 text-xs">
+              {visibleChannelMessages.map((m, i) => (
+                <div key={getMessageKey(m) || i} className="bg-white p-2.5 rounded-xl border border-slate-100 text-xs">
                   <span className="font-bold text-slate-900">{m.sender_name}: </span>
                   <span className="text-slate-700">{m.content}</span>
                 </div>
               ))}
+              <div ref={messagesEndRef} />
             </div>
             <form onSubmit={sendMessage} className="flex gap-2">
               <input placeholder="Scrie un mesaj colegilor arbitri..." value={chatText} onChange={e => setChatText(e.target.value)} className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm" />
@@ -1096,28 +1377,28 @@ useEffect(() => {
         )}
 
         {tab === 'subs' && (
-                <div className="space-y-6">
+          <div className="space-y-6">
             <div className="bg-white p-6 rounded-2xl border-2 border-[#F5B800] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-black text-lg">Suport Prioritar - Întreabă Mentorul IFAB</h3>
                 <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">Exclusiv Premium</span>
               </div>
               {profile?.subscription_plan === 'Premium' || isAdmin ? (
-                  <>
-                <form onSubmit={sendPrioritySupport} className="space-y-3">
-                  <p className="text-xs text-slate-600">Ai o nelămurire legată de o fază de joc sau o lege IFAB? Scrie-ne direct și primești răspuns prioritar.</p>
-                  <textarea required rows={3} placeholder="Descrie faza sau întrebarea ta aici..." value={supportMsg}
-                    onChange={e => setSupportMsg(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-slate-300 text-sm" />
-                  <button type="submit" className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2">
-                    <Send className="w-3.5 h-3.5" /> Trimite întrebarea prioritară
-                  </button>
-                                  </form>
+                <>
+                  <form onSubmit={sendPrioritySupport} className="space-y-3">
+                    <p className="text-xs text-slate-600">Ai o nelămurire legată de o fază de joc sau o lege IFAB? Scrie-ne direct și primești răspuns prioritar.</p>
+                    <textarea required rows={3} placeholder="Descrie faza sau întrebarea ta aici..." value={supportMsg}
+                      onChange={e => setSupportMsg(e.target.value)}
+                      className="w-full p-3 rounded-xl border border-slate-300 text-sm" />
+                    <button type="submit" className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2">
+                      <Send className="w-3.5 h-3.5" /> Trimite întrebarea prioritară
+                    </button>
+                  </form>
                   {messages.filter(m => (m.channel === 'support' && m.user_id === user?.id) || m.channel === 'support-reply-' + user?.id).length > 0 && (
                     <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
                       <div className="text-xs font-bold text-slate-500 uppercase">Conversația ta privată cu Mentorul (se șterge automat după 4 zile):</div>
                       {messages.filter(m => (m.channel === 'support' && m.user_id === user?.id) || m.channel === 'support-reply-' + user?.id).map((m, idx) => (
-                        <div key={idx} className={`p-3 rounded-xl text-xs space-y-1 ${m.channel.startsWith('support-reply-') ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-50 border border-slate-200'}`}>
+                        <div key={getMessageKey(m) || idx} className={`p-3 rounded-xl text-xs space-y-1 ${m.channel.startsWith('support-reply-') ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-50 border border-slate-200'}`}>
                           <div className="font-bold text-slate-900">{m.sender_name} • <span className="font-normal text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span></div>
                           <p className="text-slate-800">{m.content}</p>
                         </div>
@@ -1132,28 +1413,28 @@ useEffect(() => {
               )}
             </div>
 
-          <div className="grid md:grid-cols-3 gap-6">
-            {PLANS.map(p => {
-              const isCurrent = (profile?.subscription_plan || 'Basic') === p.name;
-              return (
-                <div key={p.name} className={`bg-white p-6 rounded-2xl border-2 flex flex-col justify-between ${p.name === 'Standard' ? 'border-[#F5B800]' : 'border-slate-200'}`}>
-                  <div>
-                    <div className="text-lg font-black">{p.name}</div>
-                    <div className="text-3xl font-black mt-2">{p.price} <span className="text-xs font-normal text-slate-500">{p.period}</span></div>
-                    <ul className="mt-4 space-y-2 text-xs text-slate-700">
-                      {p.features.map((f, i) => <li key={i} className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-[#16A34A]" /> {f}</li>)}
-                    </ul>
-                  </div>
-                  {isCurrent ? (
-                    <div className="mt-6 w-full py-2.5 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-xs text-center">Plan Activ Curent</div>
-                  ) : p.name === 'Basic' ? (
-                    <button onClick={async () => {
-                      if (user) await supabase.from('profiles').update({ subscription_plan: 'Basic' }).eq('id', user.id);
-                      setProfile({ ...profile, subscription_plan: 'Basic' });
-                                         }} className="mt-6 w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">
+            <div className="grid md:grid-cols-3 gap-6">
+              {PLANS.map(p => {
+                const isCurrent = (profile?.subscription_plan || 'Basic') === p.name;
+                return (
+                  <div key={p.name} className={`bg-white p-6 rounded-2xl border-2 flex flex-col justify-between ${p.name === 'Standard' ? 'border-[#F5B800]' : 'border-slate-200'}`}>
+                    <div>
+                      <div className="text-lg font-black">{p.name}</div>
+                      <div className="text-3xl font-black mt-2">{p.price} <span className="text-xs font-normal text-slate-500">{p.period}</span></div>
+                      <ul className="mt-4 space-y-2 text-xs text-slate-700">
+                        {p.features.map((f, i) => <li key={i} className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-[#16A34A]" /> {f}</li>)}
+                      </ul>
+                    </div>
+                    {isCurrent ? (
+                      <div className="mt-6 w-full py-2.5 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-xs text-center">Plan Activ Curent</div>
+                    ) : p.name === 'Basic' ? (
+                      <button onClick={async () => {
+                        if (user) await supabase.from('profiles').update({ subscription_plan: 'Basic' }).eq('id', user.id);
+                        setProfile({ ...profile, subscription_plan: 'Basic' });
+                      }} className="mt-6 w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">
                         Treci la Basic (Gratuit)
                       </button>
-                                          ) : profile?.requested_plan === p.name ? (
+                    ) : profile?.requested_plan === p.name ? (
                       <div className="mt-6 w-full py-2.5 rounded-xl bg-amber-100 text-amber-900 font-bold text-xs text-center">
                         ⏳ Cerere trimisă (în așteptare activare)
                       </div>
@@ -1163,16 +1444,16 @@ useEffect(() => {
                         <Lock className="w-3.5 h-3.5" /> Solicită Activare {p.name} ({p.price})
                       </button>
                     )}
-
-                </div>
-              );
-            })}
-          </div>
                   </div>
+                );
+              })}
+            </div>
+          </div>
         )}
+
         {tab === 'admin' && isAdmin && (
           <div className="space-y-6">
-                        <div className="grid sm:grid-cols-4 gap-4">
+            <div className="grid sm:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-2xl border border-slate-200">
                 <div className="text-xs font-bold text-slate-500 uppercase">Total Arbitri</div>
                 <div className="text-2xl font-black text-slate-900 mt-1">{allUsers.length}</div>
@@ -1206,7 +1487,7 @@ useEffect(() => {
                     <tr key={u.id} className="border-t border-slate-100">
                       <td className="p-2.5 font-semibold">{u.full_name}</td>
                       <td className="p-2.5">{u.email}</td>
-                                            <td className="p-2.5">
+                      <td className="p-2.5">
                         <div className="font-bold text-amber-700">
                           {u.subscription_plan || 'Basic'}
                           {u.plan_expires_at && u.subscription_plan !== 'Basic' && (
@@ -1234,10 +1515,11 @@ useEffect(() => {
                 </tbody>
               </table>
             </div>
+
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h3 className="font-bold">2. Încarcă PDF Oficial Legile Jocului (Bucket: Pdfs)</h3>
               <input type="file" accept="application/pdf" onChange={handlePdfUpload} className="text-sm" />
-                          {lessons.filter(x => x.pdf_url).length > 0 && (
+              {lessons.filter(x => x.pdf_url).length > 0 && (
                 <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
                   <div className="text-xs font-bold text-slate-500 uppercase">Documente PDF încărcate:</div>
                   {lessons.filter(x => x.pdf_url).map(doc => (
@@ -1250,14 +1532,15 @@ useEffect(() => {
                   ))}
                 </div>
               )}
-
             </div>
+
             <form onSubmit={addLessonAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h3 className="font-bold">3. Adaugă Lecție Nouă</h3>
               <input required placeholder="Titlu lecție" value={newLesson.title} onChange={e => setNewLesson({ ...newLesson, title: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <textarea required placeholder="Conținut și explicații faze..." value={newLesson.content} onChange={e => setNewLesson({ ...newLesson, content: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs">Salvează Lecția</button>
             </form>
+
             <form onSubmit={addQuestionAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h3 className="font-bold">4. Adaugă Întrebare în Bancă</h3>
               <input required placeholder="Enunț întrebare" value={newQ.question_text} onChange={e => setNewQ({ ...newQ, question_text: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
@@ -1270,7 +1553,8 @@ useEffect(() => {
               <input required placeholder="Explicație regulamentară" value={newQ.explanation} onChange={e => setNewQ({ ...newQ, explanation: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#16A34A] text-white font-bold text-xs">Adaugă Întrebarea</button>
             </form>
-                        <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <h3 className="font-bold">Gestiune Întrebări Grilă ({questions.length})</h3>
               <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
                 {questions.map((q, idx) => (
@@ -1292,6 +1576,7 @@ useEffect(() => {
                 ))}
               </div>
             </div>
+
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
               <h3 className="font-bold">Gestiune Module (Adaugă, Editează, Șterge)</h3>
               <form onSubmit={addModuleAdmin} className="space-y-2.5">
@@ -1394,7 +1679,7 @@ useEffect(() => {
               )}
             </div>
 
-                                              <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-bold">5. Mesaje Suport Prioritar (Membri Premium)</h3>
                 <span className="text-[11px] text-slate-500">Se șterg automat după 4 zile</span>
@@ -1409,7 +1694,7 @@ useEffect(() => {
                     );
                     const isAnswered = userReplies.length > 0;
                     return (
-                      <div key={i} className={`p-3.5 rounded-xl border text-xs space-y-2 ${isAnswered ? 'bg-emerald-50 border-emerald-300' : 'bg-red-50 border-red-300'}`}>
+                      <div key={getMessageKey(m) || i} className={`p-3.5 rounded-xl border text-xs space-y-2 ${isAnswered ? 'bg-emerald-50 border-emerald-300' : 'bg-red-50 border-red-300'}`}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="font-bold text-slate-900">
                             {m.sender_name} • <span className="font-normal text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
@@ -1423,7 +1708,7 @@ useEffect(() => {
                           <div className="p-2.5 rounded-lg bg-white/80 border border-emerald-200 text-emerald-950 space-y-1">
                             <div className="font-bold text-[11px] text-emerald-700">Răspunsul tău:</div>
                             {userReplies.map((r, rIdx) => (
-                              <p key={rIdx}>{r.content}</p>
+                              <p key={getMessageKey(r) || rIdx}>{r.content}</p>
                             ))}
                           </div>
                         )}
