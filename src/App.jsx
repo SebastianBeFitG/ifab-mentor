@@ -367,6 +367,12 @@ export default function App() {
       correct_index: item.correct_index, explanation: item.explanation
     });
   }
+  async function deleteQuestionAdmin(questionId) {
+    if (!window.confirm('Sigur vrei să ștergi definitiv această întrebare din baza de date?')) return;
+    const { error } = await supabase.from('questions').delete().eq('id', questionId);
+    if (error) return alert('Eroare la ștergere: ' + error.message);
+    setQuestions(questions.filter(q => q.id !== questionId));
+  }
 
       async function requestPlan(planName) {
     if (!user) return;
@@ -895,11 +901,29 @@ export default function App() {
         )}
         {tab === 'admin' && isAdmin && (
           <div className="space-y-6">
-            <div className="grid sm:grid-cols-3 gap-4">
-              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs text-slate-500">Total Arbitri Înregistrați</div><div className="text-2xl font-black">{allUsers.length || 1}</div></div>
-              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs text-slate-500">Total Întrebări / Lecții</div><div className="text-2xl font-black">{questions.length} / {lessons.length}</div></div>
-              <div className="bg-white p-5 rounded-2xl border border-slate-200"><div className="text-xs text-slate-500">Încasări Abonamente</div><div className="text-2xl font-black text-[#16A34A]">2.489,50 lei</div></div>
+                        <div className="grid sm:grid-cols-4 gap-4">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+                <div className="text-xs font-bold text-slate-500 uppercase">Total Arbitri</div>
+                <div className="text-2xl font-black text-slate-900 mt-1">{allUsers.length}</div>
+              </div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+                <div className="text-xs font-bold text-slate-500 uppercase">Abonamente Standard</div>
+                <div className="text-2xl font-black text-amber-600 mt-1">
+                  {allUsers.filter(u => u.subscription_plan === 'Standard' && u.role !== 'admin').length}
+                </div>
+              </div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+                <div className="text-xs font-bold text-slate-500 uppercase">Abonamente Premium</div>
+                <div className="text-2xl font-black text-emerald-600 mt-1">
+                  {allUsers.filter(u => u.subscription_plan === 'Premium' && u.role !== 'admin').length}
+                </div>
+              </div>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+                <div className="text-xs font-bold text-slate-500 uppercase">Total Întrebări Grilă</div>
+                <div className="text-2xl font-black text-slate-900 mt-1">{questions.length}</div>
+              </div>
             </div>
+
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 overflow-x-auto">
               <h3 className="font-bold">1. Gestiune Arbitri & Aprobare Abonamente Plătite</h3>
               <table className="w-full text-xs text-left">
@@ -975,6 +999,29 @@ export default function App() {
               <input required placeholder="Explicație regulamentară" value={newQ.explanation} onChange={e => setNewQ({ ...newQ, explanation: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#16A34A] text-white font-bold text-xs">Adaugă Întrebarea</button>
             </form>
+                        <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+              <h3 className="font-bold">Gestiune Întrebări Grilă ({questions.length})</h3>
+              <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
+                {questions.map((q, idx) => (
+                  <div key={q.id || idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3 text-xs">
+                    <div>
+                      <span className="font-bold text-amber-700">Legea {q.law_number} • </span>
+                      <span className="font-semibold text-slate-800">{q.question_text}</span>
+                    </div>
+                    {q.id && (
+                      <button
+                        type="button"
+                        onClick={() => deleteQuestionAdmin(q.id)}
+                        className="px-2.5 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold shrink-0"
+                      >
+                        Șterge
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
                                               <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-bold">5. Mesaje Suport Prioritar (Membri Premium)</h3>
