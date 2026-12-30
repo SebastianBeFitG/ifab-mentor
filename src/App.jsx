@@ -880,27 +880,117 @@ export default function App() {
         )}
 
         {tab === 'progress' && (
+                  {tab === 'progress' && (
           <div className="space-y-6">
             <div className="grid sm:grid-cols-3 gap-4">
               <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
                 <Trophy className="w-10 h-10 text-[#F5B800] mx-auto" />
-                <div className="font-bold">Insigna „Cunoscător al Legilor”</div>
-                <div className="text-xs text-slate-500">{completedIds.length > 0 ? 'DEBLOCAT' : 'Finalizează prima lecție'}</div>
+                <div className="font-bold">Insigna „Cunoscător al legilor”</div>
+                <div className="text-xs text-slate-500">{completedIds.length > 0 ? `DEBLOCAT (${completedIds.length} lecții)` : 'Finalizează o lecție'}</div>
               </div>
               <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
                 <Award className="w-10 h-10 text-[#16A34A] mx-auto" />
-                <div className="font-bold">Certificat Promovare Lot</div>
-                <div className="text-xs text-slate-500">{history.some(h => h.passed) ? `Acordat lui ${profile?.full_name || 'Arbitru'}` : 'Promovează un test de 20 întrebări'}</div>
+                <div className="font-bold">Certificat Digital Virtual</div>
+                <div className="text-xs text-slate-500">
+                  {isPaid
+                    ? (history.some(h => h.passed) ? 'DEBLOCAT — Disponibil mai jos' : 'Promovează un test (min. 16/20) pentru emitere')
+                    : 'Disponibil de la abonamentul Standard'}
+                </div>
               </div>
               <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
                 <Shield className="w-10 h-10 text-slate-900 mx-auto" />
                 <div className="font-bold">Arbitru Activ CCA / AJF</div>
-                <div className="text-xs text-slate-500">{matches.length} delegări înregistrate</div>
+                <div className="text-xs text-slate-500">{matches.length} delegări înregistrate în jurnal</div>
               </div>
             </div>
+
+            {isPaid ? (
+              <div className="bg-gradient-to-br from-amber-50 via-white to-amber-50 p-6 rounded-2xl border-2 border-[#F5B800] space-y-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 pb-3">
+                  <div>
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-800">IFAB Mentor • Certificat Oficial</span>
+                    <h3 className="font-black text-xl text-slate-900">Certificat Digital Virtual de Pregătire</h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs"
+                  >
+                    Salvează / Printează PDF
+                  </button>
+                </div>
+                <div className="py-2 space-y-2">
+                  <p className="text-xs text-slate-600">Se acordă prezentul certificat digital virtual domnului / doamnei arbitru:</p>
+                  <div className="text-2xl font-black text-slate-950">{profile?.full_name || user?.email}</div>
+                  <p className="text-xs text-slate-700">
+                    Pentru parcurgerea programului de pregătire teoretică conform Legilor Jocului IFAB, cu{' '}
+                    <strong>{history.filter(h => h.passed).length} teste promovate</strong> și{' '}
+                    <strong>{matches.length} meciuri arbitrate</strong> înregistrate pe platformă.
+                  </p>
+                </div>
+                <div className="flex flex-wrap justify-between items-center text-[11px] text-slate-500 pt-2 border-t border-amber-200">
+                  <span>Plan activ: <strong>{profile?.subscription_plan || 'Standard'}</strong></span>
+                  <span>Data emiterii: <strong>{new Date().toLocaleDateString('ro-RO')}</strong></span>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="font-bold text-sm text-slate-900">Certificat Digital Virtual cu numele tău</div>
+                  <p className="text-xs text-slate-500">Treci la abonamentul Standard sau Premium pentru a-ți genera certificatul personalizat.</p>
+                </div>
+                <button onClick={() => setTab('subs')} className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs text-slate-950">
+                  Vezi Abonamentele
+                </button>
+              </div>
+            )}
+
+            {(profile?.subscription_plan === 'Premium' || isAdmin) ? (
+              <div className="bg-white p-6 rounded-2xl border border-emerald-300 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-black text-base text-slate-900">Raport de Promovare (Exclusiv Premium)</h3>
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-bold text-xs">
+                    {history.length === 0
+                      ? 'Fără teste încă'
+                      : Math.round((history.reduce((acc, h) => acc + h.score, 0) / (history.length * 20)) * 100) >= 80
+                      ? '✅ Pregătit pentru Promovare'
+                      : '⚠️ Necesită pregătire suplimentară'}
+                  </span>
+                </div>
+                <div className="grid sm:grid-cols-3 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-slate-500">Media generală la teste</div>
+                    <div className="font-black text-lg text-slate-900 mt-0.5">
+                      {history.length > 0 ? `${(history.reduce((acc, h) => acc + h.score, 0) / history.length).toFixed(1)} / 20` : '0 / 20'}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-slate-500">Rata de promovare</div>
+                    <div className="font-black text-lg text-emerald-700 mt-0.5">
+                      {history.length > 0 ? `${Math.round((history.filter(h => h.passed).length / history.length) * 100)}%` : '0%'}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="text-slate-500">Experiență meciuri</div>
+                    <div className="font-black text-lg text-slate-900 mt-0.5">{matches.length} partide</div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="font-bold text-sm text-slate-900">Rapoarte de Promovare (Premium)</div>
+                  <p className="text-xs text-slate-500">Disponibile exclusiv pentru membrii cu abonament Premium.</p>
+                </div>
+                <button onClick={() => setTab('subs')} className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs">
+                  Upgrade la Premium
+                </button>
+              </div>
+            )}
+
             {history.length > 0 && (
               <div className="bg-white p-5 rounded-2xl border border-slate-200">
-                <h3 className="font-bold text-sm mb-3">Istoric Teste Susținute</h3>
+                <h3 className="font-bold text-sm mb-3">Istoric Teste Susținute (ultimele 10 zile)</h3>
                 <div className="space-y-2 text-xs">
                   {history.map((h, i) => (
                     <div key={i} className="flex justify-between p-2.5 rounded-xl bg-slate-50">
