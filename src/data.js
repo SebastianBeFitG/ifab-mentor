@@ -19,19 +19,19 @@ export const PLANS = [
     name: 'Basic',
     price: '0 lei',
     period: 'Gratuit permanent',
-    features: ['Acces la Legile jocului (PDF & rezumate)', 'Lecții esențiale structurate', '3 teste de antrenament / săptămână']
+    features: ['Acces la Legile jocului (PDF)', 'Acces la primele 3 module de pregătire', 'Jurnal personal de meciuri și delegări ', '3 teste de antrenament / săptămână']
   },
   {
     name: 'Standard',
     price: '29,99 lei',
     period: '/ lună',
-    features: ['Toate lecțiile săptămânale', 'Urmărirea detaliată a progresului', 'Premii și realizări virtuale', 'Certificat digital virtual cu numele tău']
+    features: ['Acces complet la toate modulele de pregătire', 'Maxim 8 teste grilă pe săptămână', 'Jurnal de meciuri și monitorizare progres', 'Certificat digital virtual cu numele tău']
   },
   {
     name: 'Premium',
     price: '49,99 lei',
     period: '/ lună',
-    features: ['Acces nelimitat la toate modulele', 'Teste oficiale create de Admin', 'Certificate și rapoarte de promovare', 'Suport prioritar CCA/Mentor']
+    features: ['Acces nelimitat la toate modulele', 'Teste grilă nelimitate (fără restricție săptămânală)', 'Certificate și rapoarte de promovare', 'Suport prioritar CCA/Mentor']
   }
 ];
 
