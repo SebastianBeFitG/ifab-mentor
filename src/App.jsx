@@ -67,6 +67,8 @@ export default function App() {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [quizActive]);
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
 
   const [matches, setMatches] = useState([]);
   const [selectedCounty, setSelectedCounty] = useState('AMFB București');
@@ -89,12 +91,22 @@ export default function App() {
       if (session?.user) loadUserData(session.user);
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_ev, session) => {
+            if (_ev === 'PASSWORD_RECOVERY') setResettingPassword(true);
+
       if (session?.user) loadUserData(session.user);
       else { setUser(null); setProfile(null); }
     });
     return () => subscription.unsubscribe();
   }, []);
-
+  async function handleUpdatePassword(e) {
+    e.preventDefault();
+    if (newPassword.length < 6) return alert('Parola trebuie să aibă minim 6 caractere.');
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) return alert(error.message);
+    alert('Parola a fost actualizată cu succes!');
+    setResettingPassword(false);
+    setNewPassword('');
+  }
   useEffect(() => {
     if (!quizActive) return;
     if (timeLeft <= 0) { finishQuiz(); return; }
@@ -332,9 +344,6 @@ export default function App() {
     if (user) await supabase.from('messages').insert(replyMsg);
     alert('Răspunsul privat a fost trimis și va fi vizibil doar pentru acest membru (timp de 4 zile)!');
   }
-
-
-
   async function addLessonAdmin(e) {
     e.preventDefault();
     if (!newLesson.title) return;
@@ -407,6 +416,28 @@ export default function App() {
 
   const progressPct = Math.round((completedIds.length / Math.max(lessons.length, 1)) * 100);
   const avgScore = history.length ? (history.reduce((a, b) => a + b.score, 0) / history.length).toFixed(1) : '0.0';
+  if (resettingPassword) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+        <form onSubmit={handleUpdatePassword} className="w-full max-w-md bg-white p-6 rounded-2xl border border-slate-200 space-y-4 shadow-xl">
+          <h2 className="font-black text-xl text-slate-900">Setează noua parolă</h2>
+          <p className="text-xs text-slate-500">Introdu noua parolă pentru contul tău IFAB Mentor (minim 6 caractere).</p>
+          <input
+            type="password"
+            required
+            minLength={6}
+            placeholder="Noua parolă..."
+            value={newPassword}
+            onChange={e => setNewPassword(e.target.value)}
+            className="w-full p-3 rounded-xl border border-slate-300 text-sm"
+          />
+          <button type="submit" className="w-full py-3 rounded-xl bg-[#F5B800] font-black text-sm text-slate-950">
+            Salvează parola nouă
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   if (!user) {
     return (
