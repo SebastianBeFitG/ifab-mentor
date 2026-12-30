@@ -50,13 +50,36 @@ function canUserAccessTestPreset(preset, { isAdmin, subscriptionPlan, isPaid }) 
 }
 
 function Logo() {
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const ensureLink = (rel, sizes = null) => {
+      let el = sizes
+        ? document.querySelector(`link[rel="${rel}"][sizes="${sizes}"]`)
+        : document.querySelector(`link[rel="${rel}"]`);
+      if (!el) {
+        el = document.createElement('link');
+        el.rel = rel;
+        if (sizes) el.sizes = sizes;
+        document.head.appendChild(el);
+      }
+      el.href = '/logo.png';
+    };
+    ensureLink('icon');
+    ensureLink('apple-touch-icon', '180x180');
+  }, []);
+
   return (
-    <div className="flex items-center select-none">
-      <img
-        src="/logo.png"
-        alt="IFAB Mentor"
-        className="h-14 w-auto object-contain"
-      />
+    <div className="inline-flex items-center gap-2.5 select-none shrink-0">
+      <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-white border border-slate-200 shadow-xs flex items-center justify-center p-1 overflow-hidden">
+        <img
+          src="/logo.png"
+          alt="IFAB Mentor"
+          className="w-full h-full object-contain"
+        />
+      </span>
+      <span className="font-black text-sm sm:text-base tracking-tight text-slate-900 leading-none">
+        IFAB <span className="text-[#F5B800]">Mentor</span>
+      </span>
     </div>
   );
 }
