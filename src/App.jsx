@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   BookOpen, CheckCircle, Clock, Award, CreditCard, Shield, Users,
   MessageSquare, Calendar, LogOut, FileText, Send, RefreshCw, Trophy, Lock
@@ -102,6 +102,10 @@ export default function App() {
   const [screenBlocked, setScreenBlocked] = useState(false);
   const [modulesList, setModulesList] = useState([]);
   const [activeModule, setActiveModule] = useState(null);
+  const [selectedModuleNumber, setSelectedModuleNumber] = useState(1);
+  const [showLegea1Interactive, setShowLegea1Interactive] = useState(false);
+  const [restrictedLaw1Notice, setRestrictedLaw1Notice] = useState(false);
+  const [moduleBonusXp, setModuleBonusXp] = useState(0);
   const [newModule, setNewModule] = useState({ order_index: 1, title: '', content: '' });
   const [editingModule, setEditingModule] = useState(null);
 
@@ -165,6 +169,99 @@ export default function App() {
   const daysLeft = profile?.plan_expires_at ? Math.max(0, Math.ceil((new Date(profile.plan_expires_at) - new Date()) / (1000 * 60 * 60 * 24))) : null;
   const isPaid = isAdmin || profile?.subscription_plan === 'Standard' || profile?.subscription_plan === 'Premium';
 
+  const normalizedPlan = String(profile?.subscription_plan || profile?.plan || 'basic').toLowerCase();
+  const maxAllowedModules = isAdmin || normalizedPlan === 'premium'
+    ? 18
+    : normalizedPlan === 'standard'
+    ? 5
+    : 3;
+
+  const catalogModules = useMemo(() => {
+    const baseTitles = [
+      'Legea 1 – Terenul de joc (Interactiv IFAB)',
+      'Legea 2 – Mingea și standardele IFAB',
+      'Legea 3 – Numărul de jucători și înlocuirile',
+      'Legea 4 – Echipamentul jucătorilor',
+      'Legea 5 – Arbitrul și autoritatea pe teren',
+      'Legea 6 – Ceilalți oficiali ai meciului',
+      'Legea 7 – Durata meciului și prelungirile',
+      'Legea 8 – Începerea și reluarea jocului',
+      'Legea 9 – Mingea în joc și afară din joc',
+      'Legea 10 – Stabilirea rezultatului unui meci',
+      'Legea 11 – Ofsaidul și poziția de ofsaid',
+      'Legea 12 – Faulturi și comportament nesportiv',
+      'Legea 13 – Loviturile libere',
+      'Legea 14 – Lovitura de pedeapsă (Penalty)',
+      'Legea 15 – Aruncarea de la margine',
+      'Legea 16 – Lovitura de poartă',
+      'Legea 17 – Lovitura de colț',
+      'Protocolul VAR & Analiza fazelor cheie'
+    ];
+
+    return Array.from({ length: 18 }, (_, idx) => {
+      const moduleNumber = idx + 1;
+      const fromDb = modulesList.find(m => Number(m.order_index) === moduleNumber);
+      return {
+        id: fromDb?.id || `mod-${moduleNumber}`,
+        order_index: moduleNumber,
+        title: fromDb?.title || baseTitles[idx],
+        content:
+          fromDb?.content ||
+          `Modulul ${moduleNumber} din programa IFAB Mentor. Parcurge principiile cheie, situațiile practice de arbitraj și pregătește-te pentru evaluările teoretice.`,
+        isLaw1: moduleNumber === 1
+      };
+    });
+  }, [modulesList]);
+
+  async function handleCompleteModuleOrLaw1(itemId, earnedXp = 25, meta = null) {
+    setModuleBonusXp(prev => prev + earnedXp);
+    const updatedCompleted = completedIds.includes(itemId)
+      ? completedIds
+      : [...completedIds, itemId];
+    setCompletedIds(updatedCompleted);
+
+    const updatedNotes = meta
+      ? { ...notes, [itemId]: `Mini-test Legea 1: ${meta.score}/${meta.total} (+${earnedXp} XP)` }
+      : notes;
+    if (meta) setNotes(updatedNotes);
+
+    if (user) {
+      await supabase
+        .from('profiles')
+        .update({
+          completed_lessons: updatedCompleted,
+          ...(meta ? { user_notes: updatedNotes } : {})
+        })
+        .eq('id', user.id);
+    }
+  }
+
+  function handleSelectModuleCard(mod) {
+    setSelectedModuleNumber(mod.order_index);
+    const allowedByPlan = mod.order_index <= maxAllowedModules;
+
+    if (!allowedByPlan) {
+      if (mod.isLaw1) {
+        setShowLegea1Interactive(false);
+        setRestrictedLaw1Notice(true);
+        setActiveModule(null);
+        return;
+      }
+      setRestrictedLaw1Notice(false);
+      navigateTo('subs');
+      return;
+    }
+
+    setRestrictedLaw1Notice(false);
+    if (mod.isLaw1) {
+      setActiveModule(null);
+      setShowLegea1Interactive(true);
+    } else {
+      setShowLegea1Interactive(false);
+      setActiveModule(mod);
+    }
+  }
+
   const progressPct = Math.round((completedIds.length / Math.max(lessons.length, 1)) * 100);
   const avgScore = history.length ? (history.reduce((a, b) => a + b.score, 0) / history.length).toFixed(1) : '0.0';
 
@@ -184,7 +281,7 @@ export default function App() {
   ).length;
   const chatXp = Math.min(ownChatMessagesCount * 8, 120);
 
-  const totalXp = testXp + lessonsXp + modulesXp + matchesXp + chatXp;
+  const totalXp = testXp + lessonsXp + modulesXp + matchesXp + chatXp + moduleBonusXp;
   const unlockedAwards = VIRTUAL_AWARDS.filter(a => totalXp >= a.xpRequired);
   const nextAward = VIRTUAL_AWARDS.find(a => totalXp < a.xpRequired) || null;
   const prevThreshold = nextAward
@@ -1002,80 +1099,186 @@ export default function App() {
         )}
 
         {tab === 'modules' && (
-          <div className="space-y-4">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-black text-lg text-slate-900">Module de Pregătire</h2>
-                <p className="text-xs text-slate-500">
-                  {isPaid
-                    ? 'Ai acces complet la toate modulele și paragrafele din platformă.'
-                    : 'Abonamentul Basic include primele 3 module. Pentru restul modulelor este necesar abonamentul Standard.'}
-                </p>
-              </div>
-              {activeModule && (
-                <button
-                  onClick={() => setActiveModule(null)}
-                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800"
-                >
-                  ← Înapoi la toate modulele
-                </button>
-              )}
-            </div>
-
-            {activeModule ? (
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
-                <div className="border-b border-slate-100 pb-3">
-                  <span className="text-xs font-bold uppercase text-amber-700">Modulul {activeModule.order_index}</span>
-                  <h3 className="font-black text-xl text-slate-900 mt-1">{activeModule.title}</h3>
+          <div className="bg-[#F8F9FA] rounded-2xl p-4 sm:p-6 border border-[#E5E7EB] space-y-5">
+            {restrictedLaw1Notice ? (
+              <div className="bg-[#FFFFFF] rounded-2xl border-2 border-[#FBBF24] p-6 sm:p-8 max-w-xl mx-auto text-center space-y-4 shadow-xs">
+                <div className="w-12 h-12 rounded-2xl bg-[#FEF3C7] text-[#0F172A] flex items-center justify-center mx-auto">
+                  <Lock className="w-6 h-6 text-[#F59E0B]" />
                 </div>
-                <div className="space-y-3 text-sm text-slate-700 leading-relaxed">
-                  {activeModule.content.split('\n').filter(p => p.trim() !== '').map((paragraph, pIdx) => (
-                    <p key={pIdx}>{paragraph}</p>
-                  ))}
+                <div className="space-y-1.5">
+                  <span className="inline-block px-3 py-0.5 rounded-full bg-[#FEF3C7] text-[#0F172A] text-xs font-black">
+                    Acces Restricționat • Plan curent: {normalizedPlan}
+                  </span>
+                  <h2 className="text-xl font-black text-[#0F172A]">
+                    Legea 1 – Terenul de joc este disponibilă doar pentru abonamentele Standard și Premium
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-600">
+                    Planul Basic include accesul la primele 3 module. Activează abonamentul Standard sau Premium pentru a deschide modulul interactiv Legea 1 și a salva progresul.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRestrictedLaw1Notice(false);
+                      navigateTo('subs');
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] font-black text-xs sm:text-sm transition"
+                  >
+                    Mergi la Abonamente
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRestrictedLaw1Notice(false)}
+                    className="px-5 py-2.5 rounded-xl bg-[#0F172A] text-white font-bold text-xs sm:text-sm transition"
+                  >
+                    Înapoi la Module
+                  </button>
                 </div>
               </div>
-            ) : modulesList.length === 0 ? (
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 text-xs text-slate-500">
-                Momentan nu există module publicate.
-              </div>
+            ) : showLegea1Interactive ? (
+              <Legea1Module
+                onBack={() => setShowLegea1Interactive(false)}
+                onGoToSubscriptions={() => {
+                  setShowLegea1Interactive(false);
+                  navigateTo('subs');
+                }}
+                onCompleteLesson={handleCompleteModuleOrLaw1}
+                completedLessons={completedIds}
+              />
             ) : (
-              <div className="grid md:grid-cols-2 gap-4">
-                {modulesList.map((mod, idx) => {
-                  const isLocked = !isPaid && idx >= 3;
-                  return (
-                    <div key={mod.id} className="relative bg-white p-5 rounded-2xl border border-slate-200 overflow-hidden flex flex-col justify-between">
-                      <div className={isLocked ? 'blur-sm select-none pointer-events-none space-y-2' : 'space-y-2'}>
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">
-                          Modulul {mod.order_index}
-                        </span>
-                        <h3 className="font-black text-base text-slate-900">{mod.title}</h3>
-                        <p className="text-xs text-slate-600 line-clamp-3 whitespace-pre-line">{mod.content}</p>
-                      </div>
+              <>
+                <div className="bg-[#FFFFFF] p-5 rounded-2xl border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-black text-lg text-[#0F172A]">
+                      Module de Pregătire IFAB (18 Module)
+                    </h2>
+                    <p className="text-xs text-slate-600">
+                      Plan activ: <strong className="uppercase">{normalizedPlan}</strong> •{' '}
+                      {maxAllowedModules === 18
+                        ? 'Ai acces la toate cele 18 module (inclusiv Legea 1 interactivă).'
+                        : maxAllowedModules === 5
+                        ? 'Planul Standard permite deschiderea primelor 5 module (inclusiv Legea 1).'
+                        : 'Planul Basic permite accesul la primele 3 module.'}
+                    </p>
+                  </div>
 
-                      {isLocked ? (
-                        <div className="absolute inset-0 bg-white/75 backdrop-blur-[2px] flex flex-col items-center justify-center p-4 text-center space-y-2">
-                          <Lock className="w-5 h-5 text-amber-600" />
-                          <div className="font-black text-sm text-slate-900">Cumpără abonamentul Standard</div>
-                          <p className="text-[11px] text-slate-600">Deblochează toate modulele de pregătire</p>
-                          <button
-                            onClick={() => navigateTo('subs')}
-                            className="px-4 py-1.5 rounded-xl bg-[#F5B800] text-slate-950 font-black text-xs"
-                          >
-                            Vezi Abonamentele
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={() => setActiveModule(mod)}
-                          className="mt-4 w-full py-2 rounded-xl bg-slate-900 text-white font-bold text-xs"
-                        >
-                          Citește modulul →
-                        </button>
-                      )}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = catalogModules.find(m => m.order_index === selectedModuleNumber) || catalogModules[0];
+                        handleSelectModuleCard(target);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] font-black text-xs"
+                    >
+                      Deschide Modulul {selectedModuleNumber}
+                    </button>
+                    {activeModule && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveModule(null)}
+                        className="px-3.5 py-2 rounded-xl bg-[#F8F9FA] hover:bg-slate-100 border border-[#E5E7EB] text-xs font-bold text-[#0F172A]"
+                      >
+                        ← Toate modulele
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {activeModule ? (
+                  <div className="bg-[#FFFFFF] p-6 rounded-2xl border border-[#E5E7EB] space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+                      <div>
+                        <span className="text-xs font-black uppercase text-[#F59E0B]">
+                          Modulul {activeModule.order_index} / 18
+                        </span>
+                        <h3 className="font-black text-xl text-[#0F172A] mt-0.5">{activeModule.title}</h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCompleteModuleOrLaw1(activeModule.id, 25)}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                          completedIds.includes(activeModule.id)
+                            ? 'bg-[#16A34A] text-white'
+                            : 'bg-[#FEF3C7] text-[#0F172A]'
+                        }`}
+                      >
+                        <CheckCircle className="w-4 h-4" />
+                        {completedIds.includes(activeModule.id) ? 'Progres salvat' : 'Salvează progresul (+25 XP)'}
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="space-y-3 text-sm text-slate-700 leading-relaxed">
+                      {activeModule.content.split('\n').filter(p => p.trim() !== '').map((paragraph, pIdx) => (
+                        <p key={pIdx}>{paragraph}</p>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {catalogModules.map(mod => {
+                      const isUnlocked = mod.order_index <= maxAllowedModules;
+                      const isDone = completedIds.includes(mod.id) || (mod.isLaw1 && completedIds.includes('legea-1-terenul-de-joc'));
+                      const isSelected = selectedModuleNumber === mod.order_index;
+
+                      return (
+                        <div
+                          key={mod.id}
+                          onClick={() => setSelectedModuleNumber(mod.order_index)}
+                          className={`relative bg-[#FFFFFF] p-5 rounded-2xl border flex flex-col justify-between gap-3 cursor-pointer transition ${
+                            isSelected ? 'border-[#F59E0B] ring-2 ring-[#FEF3C7]' : 'border-[#E5E7EB]'
+                          }`}
+                        >
+                          <div className={!isUnlocked ? 'blur-[2px] select-none space-y-2' : 'space-y-2'}>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#0F172A] text-[11px] font-black">
+                                Modulul {mod.order_index}
+                              </span>
+                              {isDone && (
+                                <span className="text-[11px] font-bold text-[#15803D] flex items-center gap-1">
+                                  <CheckCircle className="w-3.5 h-3.5 text-[#16A34A]" /> Finalizat
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="font-black text-sm text-[#0F172A]">{mod.title}</h3>
+                            <p className="text-xs text-slate-600 line-clamp-2">{mod.content}</p>
+                          </div>
+
+                          {!isUnlocked ? (
+                            <div className="pt-2 border-t border-[#E5E7EB] flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1">
+                                <Lock className="w-3.5 h-3.5 text-[#F59E0B]" />
+                                {mod.order_index <= 5 ? 'Standard / Premium' : 'Doar Premium'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  handleSelectModuleCard(mod);
+                                }}
+                                className="px-3 py-1.5 rounded-xl bg-[#0F172A] text-white font-bold text-xs"
+                              >
+                                {mod.isLaw1 ? 'Vezi acces' : 'Deblochează'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                handleSelectModuleCard(mod);
+                              }}
+                              className="w-full py-2 rounded-xl bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] font-black text-xs transition"
+                            >
+                              {mod.isLaw1 ? 'Deschide Modulul Interactiv →' : `Deschide Modulul ${mod.order_index} →`}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
@@ -1242,7 +1445,6 @@ export default function App() {
 
         {tab === 'progress' && (
           <div className="space-y-6">
-            {/* Bară experiență (XP) și defalcare teste + activitate */}
             <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1288,12 +1490,11 @@ export default function App() {
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
                   <div className="text-slate-500">Din Activitate & Chat</div>
-                  <div className="font-black text-base text-slate-900 mt-0.5">+{modulesXp + chatXp} XP</div>
+                  <div className="font-black text-base text-slate-900 mt-0.5">+{modulesXp + chatXp + moduleBonusXp} XP</div>
                 </div>
               </div>
             </div>
 
-            {/* Premii virtuale echilibrate pe baza XP-ului acumulat */}
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {VIRTUAL_AWARDS.map(award => {
                 const earned = totalXp >= award.xpRequired;
