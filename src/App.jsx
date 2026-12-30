@@ -409,7 +409,7 @@ export default function App() {
   }
 
 
-  const isAdmin = profile?.role === 'admin' || email === 'admin@ifabmentor.ro';
+  const isAdmin = profile?.role === 'admin' || user?.email === 'gsebastianbefit@gmail.com';
   const pendingRequests = allUsers.filter(u => u.requested_plan);
   const daysLeft = profile?.plan_expires_at ? Math.max(0, Math.ceil((new Date(profile.plan_expires_at) - new Date()) / (1000 * 60 * 60 * 24))) : null;
   const isPaid = isAdmin || profile?.subscription_plan === 'Standard' || profile?.subscription_plan === 'Premium';
