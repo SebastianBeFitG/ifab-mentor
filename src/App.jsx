@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   BookOpen, CheckCircle, Clock, Award, CreditCard, Shield, Users,
-  MessageSquare, Calendar, LogOut, FileText, Send, RefreshCw, Trophy, Lock
+  MessageSquare, Calendar, LogOut, FileText, Send, RefreshCw, Trophy, Lock,
+  Sparkles, Play, RotateCcw, Eye, CheckCircle2, XCircle
 } from 'lucide-react';
 import { supabase, PDF_BUCKET } from './supabase';
 import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './data';
@@ -72,6 +73,944 @@ const VIRTUAL_AWARDS = [
   }
 ];
 
+const LAWS_DETAILED_CATALOG = [
+  {
+    lawNumber: 1,
+    title: 'Legea 1 – Terenul de joc',
+    subtitle: 'Dimensiuni, marcaje, suprafețe, porți, zone tehnice și protocoale vizuale IFAB.',
+    sceneType: 'field',
+    detailedSections: [
+      {
+        heading: 'Dimensiuni și suprafață',
+        points: [
+          'Terenul este dreptunghiular; linia de poartă este mai scurtă decât liniile de margine. La meciurile internaționale: lungime 100–110 m, lățime 64–75 m.',
+          'Suprafața de joc trebuie să fie continuă, plană și sigură (gazon natural sau artificial omologat FIFA Quality PRO / Quality).',
+          'Toate liniile au aceeași lățime (maximum 12 cm) și fac parte din suprafețele pe care le delimitează.'
+        ]
+      },
+      {
+        heading: 'Porți, suprafețe și steaguri',
+        points: [
+          'Distanța între stâlpii porții este de 7,32 m, iar înălțimea de la sol la marginea inferioară a barei transversale este de 2,44 m.',
+          'Suprafața de poartă (5,5 m de la interiorul fiecărui stâlp și 5,5 m în teren) și suprafața de pedeapsă (16,5 m, cu punctul de pedeapsă la 11 m și arcul de cerc de 9,15 m) sunt marcate clar.',
+          'Steagurile de colț au minimum 1,5 m înălțime, vârf neascuțit și sunt plasate în fiecare colț.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Comută între configurarea standard și verificarea marcajelor / zonei tehnice.',
+      actionLabel: 'Simulează inspecție marcaje & porți',
+      resetLabel: 'Resetează terenul',
+      countdownSec: null,
+      normalText: 'Dimensiuni conforme: poartă 7,32 m × 2,44 m, punct penalty la 11 m, linii ≤ 12 cm.',
+      activeText: 'Inspecție completă: stâlpi/bară fixe, plase asigurate, arcuri de colț de 1 m și zonă tehnică delimitată.'
+    },
+    scenario: {
+      question: 'Un stâlp al porții se dislocă ușor și nu poate fi reparat rapid înainte de începerea meciului. Ce decizie se impune conform Legii 1?',
+      options: [
+        'Meciul începe și se remediază la pauză',
+        'Meciul nu începe / se oprește până când poarta este reparată sau înlocuită în siguranță',
+        'Se marchează gol doar pe cealaltă poartă'
+      ],
+      correctIndex: 1,
+      explanation: 'Conform Legii 1.10, dacă bara transversală este dislocată sau ruptă și nu poate fi reparată, jocul se oprește până la remediere sau înlocuire.'
+    }
+  },
+  {
+    lawNumber: 2,
+    title: 'Legea 2 – Mingea',
+    subtitle: 'Specificații tehnice, presiune, înlocuirea mingii deteriorate și mingi suplimentare.',
+    sceneType: 'ball',
+    detailedSections: [
+      {
+        heading: 'Calități și dimensiuni obligatorii',
+        points: [
+          'Mingea este sferică, dintr-un material adecvat, cu circumferința de 68–70 cm și greutatea de 410–450 g la începutul meciului.',
+          'Presiunea aerului este cuprinsă între 0,6 și 1,1 atmosfere (600–1.100 g/cm²) la nivelul mării.',
+          'Poate purta sigla competiției sau marcaje aprobate, fără a afecta vizibilitatea sau siguranța.'
+        ]
+      },
+      {
+        heading: 'Mingea deteriorată și reluarea jocului',
+        points: [
+          'Dacă mingea se sparge sau se deteriorează în timpul jocului, jocul este oprit și reluat printr-o minge de arbitru.',
+          'Dacă mingea se deteriorează la lovitura de începere, lovitura de poartă, lovitura de colț, lovitură liberă sau lovitură de pedeapsă (înainte de contactul cu jucătorul/bara/stâlpii), reluarea se repetă.',
+          'Mingile suplimentare amplasate în jurul terenului fac parte din echipamentul de joc și sunt supuse controlului arbitrului.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Testează detecția unei mingi deteriorate în timpul fazei de joc.',
+      actionLabel: 'Simulează minge deteriorată',
+      resetLabel: 'Revino la minge regulamentară',
+      countdownSec: null,
+      normalText: 'Minge regulamentară (68–70 cm, 410–450 g, 0,6–1,1 atm) în joc normal.',
+      activeText: 'Defecțiune la minge! Joc oprit imediat și reluat prin minge de arbitru (sau repetare la reluări directe).'
+    },
+    scenario: {
+      question: 'La executarea unei lovituri de pedeapsă, mingea se dezumflă/deteriorează după ce lovește bara transversală și intră în poartă. Ce decizi?',
+      options: [
+        'Gol valabil',
+        'Lovitură liberă indirectă în apărare',
+        'Se repetă lovitura de pedeapsă'
+      ],
+      correctIndex: 2,
+      explanation: 'Conform Legii 2.2, dacă mingea se deteriorează la lovitura de pedeapsă înainte de a atinge un jucător, bara sau stâlpii (sau dacă se sparge în timpul execuției), lovitura se repetă.'
+    }
+  },
+  {
+    lawNumber: 3,
+    title: 'Legea 3 – Jucătorii',
+    subtitle: 'Numărul de jucători, limita de 10 secunde la înlocuire, efectiv minim și căpitanul.',
+    sceneType: 'players',
+    detailedSections: [
+      {
+        heading: 'Efectivul echipei și efectivul minim',
+        points: [
+          'Un meci se dispută între două echipe formate din maximum 11 jucători fiecare, dintre care unul este portar.',
+          'Meciul nu poate începe și nu poate continua dacă oricare dintre echipe are mai puțin de 7 jucători.',
+          'Fiecare echipă are un căpitan pe teren care poartă o banderolă de identificare.'
+        ]
+      },
+      {
+        heading: 'Înlocuiri, limita de 10 secunde și abateri',
+        points: [
+          'Jucătorul înlocuit are la dispoziție 10 secunde pentru a părăsi terenul; dacă întârzie nejustificat (fără motiv medical/de siguranță), rezerva intră abia la prima oprire după 1 minut de joc.',
+          'Rezerva intră pe teren doar după ce jucătorul înlocuit a ieșit, prin dreptul liniei mediane, după semnalul arbitrului.',
+          'Dacă o persoană neautorizată / jucător suplimentar intră pe teren și interferează cu jocul, se acordă lovitură liberă directă sau minge de arbitru conform Legii 3.7.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Pornește cronometrul de 10 secunde pentru ieșirea jucătorului înlocuit.',
+      actionLabel: 'Pornește cronometru ieșire (10s)',
+      resetLabel: 'Resetează cronometrul',
+      countdownSec: 10,
+      normalText: 'Jucătorul iese pe la cea mai apropiată linie sau linia mediană; rezerva așteaptă semnalul.',
+      activeText: 'Timpul de 10s a expirat! Rezerva așteaptă până la prima oprire după 1 minut de joc efectiv.'
+    },
+    scenario: {
+      question: 'Care este numărul minim de jucători necesar pentru ca un meci să poată continua regulamentar?',
+      options: ['6 jucători', '7 jucători', '8 jucători'],
+      correctIndex: 1,
+      explanation: 'Conform Legii 3.1, un meci nu poate începe și nu poate continua dacă oricare dintre echipe are mai puțin de 7 jucători.'
+    }
+  },
+  {
+    lawNumber: 4,
+    title: 'Legea 4 – Echipamentul jucătorilor',
+    subtitle: 'Echipamentul obligatoriu, accesorii acoperite, obiecte interzise și pierderea accidentală.',
+    sceneType: 'equipment',
+    detailedSections: [
+      {
+        heading: 'Echipament obligatoriu și culori',
+        points: [
+          'Echipamentul de bază obligatoriu: tricou cu mâneci, șort, jambiere, apărători pentru tibie și ghete.',
+          'Apărătorile pentru tibie trebuie să fie acoperite în întregime de jambiere, fabricate dintr-un material adecvat și să ofere protecție rezonabilă.',
+          'Portarul poartă echipament care îl diferențiază clar de ceilalți jucători și de arbitri.'
+        ]
+      },
+      {
+        heading: 'Obiecte periculoase și pierderea accidentală',
+        points: [
+          'Sunt interzise bijuteriile, lanțurile, inelele, brățările, ceasurile sau orice obiect care prezintă pericol; nu este permisă acoperirea lor cu bandă adezivă.',
+          'Accesoriile nepericuloase (ex. protecții de cap, măști moi, ochelari sport) sunt permise dacă sunt sigure.',
+          'Dacă un jucător își pierde accidental o gheată sau o apărătoare și joacă mingea / marchează înainte de a o reface, golul este valabil.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Verifică respectarea echipamentului și a regulii privind pierderea accidentală.',
+      actionLabel: 'Simulează control echipament',
+      resetLabel: 'Resetează controlul',
+      countdownSec: null,
+      normalText: 'Apărători acoperite complet de jambiere; fără bijuterii sau obiecte periculoase.',
+      activeText: 'Echipament neconform detectat! Jucătorul părăsește terenul pentru remediere înainte de a reintra.'
+    },
+    scenario: {
+      question: 'Un atacant își pierde accidental o gheată în alergare și, imediat, înscrie un gol. Ce decide arbitrul?',
+      options: [
+        'Anulează golul pentru echipament incomplet',
+        'Golul este valabil (pierderea a fost accidentală)',
+        'Repetă faza de la centrul terenului'
+      ],
+      correctIndex: 1,
+      explanation: 'Conform Legii 4.2, dacă un jucător își pierde accidental o gheată sau o apărătoare și joacă mingea / marchează imediat, nu este o abatere și golul este valabil.'
+    }
+  },
+  {
+    lawNumber: 5,
+    title: 'Legea 5 – Arbitrul',
+    subtitle: 'Autoritate, aplicarea avantajului, regula de 1 minut la accidentări și tehnologia pe teren.',
+    sceneType: 'referee',
+    detailedSections: [
+      {
+        heading: 'Competențe și decizii',
+        points: [
+          'Arbitrul are autoritatea deplină de a aplica Legile Jocului în legătură cu meciul pentru care a fost desemnat.',
+          'Deciziile arbitrului privind faptele legate de joc (inclusiv dacă este gol și rezultatul meciului) sunt definitive.',
+          'Arbitrul poate acorda avantaj și atunci când o reluare a jocului este efectuată incorect, dacă avantajează echipa nevinovată.'
+        ]
+      },
+      {
+        heading: 'Accidentări, protocolul de 1 minut și tehnologie',
+        points: [
+          'Jucătorul de câmp evaluat/tratat pe teren (sau care întrerupe jocul prin accidentare) iese și stă în afara terenului 1 minut după reluare (cu excepțiile prevăzute de Legea 5).',
+          'Arbitrul ține evidența timpului, sancționează abaterile disciplinare (CG / CR) și poate utiliza sistemele de comunicare și tehnologia (VAR, GLT, SAOT).',
+          'Arbitrul poate modifica o decizie doar până la reluarea jocului sau până la fluierul de final al reprizei/meciului.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Simulează semnalul de avantaj / protocolul de 1 minut în afara terenului.',
+      actionLabel: 'Activează semnal Avantaj / 1 min',
+      resetLabel: 'Revino la poziția de bază',
+      countdownSec: null,
+      normalText: 'Arbitrul menține unghiul diagonal și contactul vizual cu mingea și jucătorii.',
+      activeText: 'Avantaj acordat / Jucător în afara terenului (regula de 1 minut după reluare).'
+    },
+    scenario: {
+      question: 'Până când poate arbitrul să își modifice o decizie anterioară dacă își dă seama că este incorectă?',
+      options: [
+        'Oricând, chiar și după fluierul de final al meciului',
+        'Până la reluarea jocului (sau până la finalul reprizei/meciului)',
+        'Doar după consultarea căpitanilor'
+      ],
+      correctIndex: 1,
+      explanation: 'Conform Legii 5.2, arbitrul nu poate modifica o decizie după ce a reluat jocul sau a fluierat finalul reprizei/meciului (cu excepția unor situații speciale de repunere/penalty la final).'
+    }
+  },
+  {
+    lawNumber: 6,
+    title: 'Legea 6 – Alți oficiali de meci',
+    subtitle: 'Arbitri asistenți, al 4-lea oficial, arbitri asistenți suplimentari și echipa VAR/AVAR.',
+    sceneType: 'officials',
+    detailedSections: [
+      {
+        heading: 'Arbitrii asistenți (AA1 / AA2)',
+        points: [
+          'Semnalizează depășirea în întregime a liniilor de margine și de poartă, echipa care are dreptul la reluare, poziția de ofsaid, înlocuirile și abaterile din afara câmpului vizual al arbitrului.',
+          'Ajută la controlul poziției portarului pe linia porții la loviturile de pedeapsă.'
+        ]
+      },
+      {
+        heading: 'Al 4-lea oficial și VAR / AVAR',
+        points: [
+          'Al 4-lea oficial gestionează procedura de înlocuire, verificarea echipamentului, mingile de rezervă, tabela de prelungiri și conduita în suprafața tehnică.',
+          'VAR și AVAR asistă arbitrul în caz de eroare clară și evidentă sau incident grav neobservat la gol/fără gol, penalty, cartonaș roșu direct și confuzie de identitate.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Testează semnalizarea fanionului de către arbitrul asistent.',
+      actionLabel: 'Ridică fanionul (AA)',
+      resetLabel: 'Coboară fanionul',
+      countdownSec: null,
+      normalText: 'AA este pe linie, pregătit să urmărească ofsaidul și ieșirile mingii.',
+      activeText: 'Semnal cu fanionul ridicat! AA menține semnalul până când arbitrul îl observă și îl confirmă.'
+    },
+    scenario: {
+      question: 'Cine are întotdeauna decizia finală atunci când există o analiză VAR sau o semnalizare a arbitrului asistent?',
+      options: [
+        'Arbitrul asistent',
+        'Arbitrul principal',
+        'Arbitrul VAR'
+      ],
+      correctIndex: 1,
+      explanation: 'Conform Legii 6, ceilalți oficiali sprijină desfășurarea meciului, dar decizia finală îi aparține întotdeauna arbitrului.'
+    }
+  },
+  {
+    lawNumber: 7,
+    title: 'Legea 7 – Durata meciului',
+    subtitle: 'Reprize de 45 de minute, pauze, prelungiri pentru timp pierdut și lovituri de pedeapsă.',
+    sceneType: 'duration',
+    detailedSections: [
+      {
+        heading: 'Durata regulamentară și pauzele',
+        points: [
+          'Meciul constă în două reprize egale de câte 45 de minute, dacă nu s-a convenit altfel conform regulamentului competiției.',
+          'Jucătorii au dreptul la o pauză la jumătatea meciului, de maximum 15 minute (scurtă pauză de hidratare/răcorire dacă este prevăzută).'
+        ]
+      },
+      {
+        heading: 'Prelungirile și finalul reprizei',
+        points: [
+          'Arbitrul adaugă timp la finalul fiecărei reprize pentru a compensa timpul pierdut (înlocuiri, evaluări/accidentări, tragere de timp, sancțiuni, VAR, celebrări).',
+          'Durata prelungirilor poate fi mărită de arbitru, dar nu micșorată după anunțare.',
+          'Dacă o lovitură de pedeapsă trebuie executată sau repetată, repriza se prelungește până la finalizarea ei.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Simulează adăugarea minutelor de prelungire pentru opririle din repriză.',
+      actionLabel: 'Afișează prelungiri (+4 min)',
+      resetLabel: 'Resetează cronometrul',
+      countdownSec: null,
+      normalText: 'Timp regulamentar în desfășurare (2 × 45 min).',
+      activeText: 'Prelungiri afișate (+4 min): reprezintă durata minimă; arbitrul o poate prelungi dacă mai apar opriri.'
+    },
+    scenario: {
+      question: 'S-au afișat 3 minute de prelungire, dar în minutul 90+2 are loc o accidentare cu întrerupere de 2 minute. Ce face arbitrul?',
+      options: [
+        'Fluiere finalul exact la 90+3',
+        'Poate mări prelungirile pentru a compensa timpul pierdut suplimentar',
+        'Anulează prelungirile'
+      ],
+      correctIndex: 1,
+      explanation: 'Conform Legii 7.3, prelungirea indicată este minimă; arbitrul o poate mări (dar nu micșora) pentru a compensa timpul pierdut.'
+    }
+  },
+  {
+    lawNumber: 8,
+    title: 'Legea 8 – Începerea și reluarea jocului',
+    subtitle: 'Lovitura de începere și mingea de arbitru (posesie, suprafața de pedeapsă și interferențe).',
+    sceneType: 'kickoff',
+    detailedSections: [
+      {
+        heading: 'Lovitura de începere',
+        points: [
+          'Se execută la începutul fiecărei reprize, la începutul reprizelor de prelungiri (unde este cazul) și după fiecare gol marcat.',
+          'Toți jucătorii (cu excepția celui care execută) se află în propria jumătate de teren; adversarii echipei care execută stau la minimum 9,15 m de minge.',
+          'Mingea este în joc când este lovită și se mișcă în mod clar; se poate înscrie direct gol împotriva adversarului.'
+        ]
+      },
+      {
+        heading: 'Mingea de arbitru',
+        points: [
+          'Mingea este în joc în momentul în care atinge solul.',
+          'În afara suprafeței de pedeapsă, mingea de arbitru se acordă echipei care a păstrat / ar fi păstrat sau câștigat posesia (inclusiv după o reluare), sau ultimei echipe care a atins mingea.',
+          'Dacă mingea atinge un oficial de meci sau agent extern, reluarea se face din locul în care s-a produs contactul.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Execută o lovitură de începere de la centrul terenului.',
+      actionLabel: 'Execută lovitura de începere',
+      resetLabel: 'Resetează centrul',
+      countdownSec: null,
+      normalText: 'Mingea este nemișcată pe punctul central; jucătorii în jumătatea proprie.',
+      activeText: 'Mingea a fost lovită și se mișcă în mod clar — mingea este în joc!'
+    },
+    scenario: {
+      question: 'În ce moment intră mingea în joc la o minge de arbitru?',
+      options: [
+        'Când arbitrul o lasă să cadă din mână',
+        'În momentul în care atinge solul',
+        'Când este atinsă de primul jucător'
+      ],
+      correctIndex: 1,
+      explanation: 'Conform Legii 8.2, mingea este în joc în momentul în care atinge solul.'
+    }
+  },
+  {
+    lawNumber: 9,
+    title: 'Legea 9 – Mingea în joc și afară din joc',
+    subtitle: 'Depășirea completă a liniilor, ricoșeuri și contactul mingii cu oficialii de meci.',
+    sceneType: 'inOut',
+    detailedSections: [
+      {
+        heading: 'Când este mingea afară din joc',
+        points: [
+          'Mingea este afară din joc când a depășit în întregime linia de poartă sau linia de margine, pe sol sau în aer.',
+          'Mingea este afară din joc și când jocul a fost oprit de arbitru.'
+        ]
+      },
+      {
+        heading: 'Când este mingea în joc',
+        points: [
+          'Mingea este în joc în toate celelalte momente, inclusiv când ricoșează din stâlpii porții, bara transversală sau steagul de colț și rămâne în teren.',
+          'Dacă mingea lovește un oficial de meci și rămâne în teren, jocul continuă, cu excepția cazului în care oficialul împiedică un atac promițător, mingea intră direct în poartă sau se schimbă posesia — situații în care se reia cu minge de arbitru.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Testează diferența dintre mingea pe linie și depășirea completă a liniei.',
+      actionLabel: 'Depășește linia în întregime',
+      resetLabel: 'Revino pe linie / în teren',
+      countdownSec: null,
+      normalText: 'Mingea se află încă parțial pe linie sau în teren: ÎN JOC.',
+      activeText: 'Mingea a depășit în întregime linia: AFARĂ DIN JOC!'
+    },
+    scenario: {
+      question: 'Mingea este în aer, dar proiecția ei pe sol se află pe linia de margine. Este mingea afară din joc?',
+      options: [
+        'Da, este afară din joc',
+        'Nu, mingea este în joc cât timp nu a depășit în întregime linia',
+        'Depinde de decizia arbitrului asistent'
+      ],
+      correctIndex: 1,
+      explanation: 'Conform Legii 9.1, mingea este afară din joc doar când a depășit în întregime linia de poartă sau linia de margine, pe sol sau în aer.'
+    }
+  },
+  {
+    lawNumber: 10,
+    title: 'Legea 10 – Stabilirea rezultatului unui meci',
+    subtitle: 'Înscrierea golului, departajarea echipelor și regulile loviturilor de departajare.',
+    sceneType: 'result',
+    detailedSections: [
+      {
+        heading: 'Gol marcat regulamentar',
+        points: [
+          'Un gol este marcat când mingea depășește în întregime linia porții, între stâlpi și sub bara transversală, cu condiția să nu fi fost comisă nicio abatere de către echipa care a înscris.',
+          'Echipa care marchează mai multe goluri în timpul meciului câștigă; dacă scorul este egal, regulamentul competiției poate prevedea prelungiri și/sau lovituri de departajare.'
+        ]
+      },
+      {
+        heading: 'Lovituri de departajare (penalty-uri)',
+        points: [
+          'Executantul atinge mingea o singură dată; dubla atingere accidentală: dacă mingea intră în poartă se repetă, dacă nu intră este ratată.',
+          'Dacă atât portarul, cât și executantul comit o abatere simultan la loviturile de departajare, execuția este înregistrată ca ratată și executantul primește cartonaș galben.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Simulează trecerea mingii peste linia porții între stâlpi și sub bară.',
+      actionLabel: 'Simulează GOL regulamentar',
+      resetLabel: 'Resetează faza de poartă',
+      countdownSec: null,
+      normalText: 'Mingea nu a depășit complet linia porții — jocul continuă.',
+      activeText: 'GOL! Mingea a depășit în întregime linia porții între stâlpi și sub bara transversală.'
+    },
+    scenario: {
+      question: 'La loviturile de departajare, executantul lovește accidental mingea cu ambele picioare simultan și mingea intră în poartă. Ce se decide?',
+      options: [
+        'Gol valabil',
+        'Se repetă lovitura de departajare',
+        'Lovitura este ratată'
+      ],
+      correctIndex: 1,
+      explanation: 'Conform Legii 10.3, la loviturile de departajare, o dublă atingere accidentală se repetă dacă mingea intră în poartă.'
+    }
+  },
+  {
+    lawNumber: 11,
+    title: 'Legea 11 – Ofsaidul',
+    subtitle: 'Poziția de ofsaid, participarea activă la joc și excepțiile directe.',
+    sceneType: 'offside',
+    detailedSections: [
+      {
+        heading: 'Poziția de ofsaid',
+        points: [
+          'Un jucător este în poziție de ofsaid dacă orice parte a capului, trunchiului sau picioarelor se află în jumătatea adversă și mai aproape de linia porții adverse decât atât mingea, cât și penultimul adversar.',
+          'Mâinile și brațele tuturor jucătorilor (inclusiv portarii) nu se iau în considerare la stabilirea poziției de ofsaid.'
+        ]
+      },
+      {
+        heading: 'Abatere și excepții',
+        points: [
+          'Poziția de ofsaid devine abatere doar dacă jucătorul participă activ la joc (intervine în joc, intervine asupra unui adversar sau obține un avantaj jucând o minge respinsă/deviată).',
+          'Nu este ofsaid dacă jucătorul primește mingea direct din lovitură de poartă, aruncare de la margine sau lovitură de colț.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Verifică poziția atacantului față de linia penultimului adversar.',
+      actionLabel: 'Simulează poziție de ofsaid',
+      resetLabel: 'Revino în poziție regulamentară',
+      countdownSec: null,
+      normalText: 'Atacantul este pe linie sau în spatele penultimului adversar — fără ofsaid.',
+      activeText: 'Poziție de ofsaid! Se sancționează cu lovitură liberă indirectă doar dacă participă activ.'
+    },
+    scenario: {
+      question: 'Un atacant se află în poziție de ofsaid când un coechipier execută o lovitură de colț și mingea ajunge direct la el. Este ofsaid?',
+      options: [
+        'Da, este ofsaid',
+        'Nu, nu este ofsaid la primirea directă din lovitură de colț',
+        'Doar dacă joacă mingea cu piciorul'
+      ],
+      correctIndex: 1,
+      explanation: 'Conform Legii 11.3, nu există abatere de ofsaid când un jucător primește mingea direct dintr-o lovitură de colț, aruncare de la margine sau lovitură de poartă.'
+    }
+  },
+  {
+    lawNumber: 12,
+    title: 'Legea 12 – Faulturi și comportament nesportiv',
+    subtitle: 'Lovituri libere directe/indirecte, regula de 8 secunde la portar, DOGSO și cartonașe.',
+    sceneType: 'fouls',
+    detailedSections: [
+      {
+        heading: 'Gradul abaterilor și loviturile libere',
+        points: [
+          'Neglijența nu atrage sancțiune disciplinară; imprudența atrage cartonaș galben (CG); folosirea forței excesive atrage cartonaș roșu (CR).',
+          'Lovitură liberă directă se acordă pentru intrări imprudente/cu forță excesivă, ținere, scuipare, mușcare sau henț intenționat/nejustificat.'
+        ]
+      },
+      {
+        heading: 'Regula de 8 secunde la portar și DOGSO',
+        points: [
+          'Portarul care controlează mingea cu mâna/brațele în propria suprafață de pedeapsă are maximum 8 secunde (arbitrul arată vizibil ultimele 5s); depășirea aduce lovitură de colț.',
+          'La o abatere DOGSO în care arbitrul acordă avantaj și se marchează gol, jucătorul care a comis abaterea nu primește cartonaș.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Simulează controlul mingii de către portar și limita de 8 secunde.',
+      actionLabel: 'Pornește cronometru portar (8s)',
+      resetLabel: 'Eliberează mingea la timp',
+      countdownSec: 8,
+      normalText: 'Portarul controlează mingea și o repune în joc în maximum 8 secunde.',
+      activeText: '8 secunde depășite! Se acordă lovitură de colț echipei adverse.'
+    },
+    scenario: {
+      question: 'Ce sancțiune se acordă dacă portarul ține mingea cu mâna/brațele mai mult de 8 secunde în propria suprafață de pedeapsă?',
+      options: [
+        'Lovitură de colț pentru echipa adversă',
+        'Lovitură de pedeapsă',
+        'Lovitură liberă directă de la marginea careului'
+      ],
+      correctIndex: 0,
+      explanation: 'Conform Legii 12.3 și Legii 17, depășirea limitei de 8 secunde de control al mingii de către portar se sancționează cu lovitură de colț.'
+    }
+  },
+  {
+    lawNumber: 13,
+    title: 'Legea 13 – Loviturile libere',
+    subtitle: 'Directe vs. indirecte, semnalul brațului ridicat, distanța de 9,15 m și zidul.',
+    sceneType: 'freeKick',
+    detailedSections: [
+      {
+        heading: 'Directe și indirecte',
+        points: [
+          'Din lovitură liberă directă se poate înscrie direct gol în poarta adversă; din lovitură liberă indirectă golul este valabil doar dacă mingea atinge un alt jucător înainte de a intra în poartă.',
+          'La lovitura liberă indirectă, arbitrul menține brațul ridicat vertical până când mingea este lovită și atinge un alt jucător sau iese din joc.'
+        ]
+      },
+      {
+        heading: 'Distanța de 9,15 m și zidul apărătorilor',
+        points: [
+          'Adversarii stau la minimum 9,15 m de minge până când aceasta este în joc (cu excepția celor de pe propria linie de poartă).',
+          'Dacă 3 sau mai mulți apărători formează un zid, atacanții trebuie să stea la minimum 1 m distanță de zid până când mingea este în joc.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Comută între lovitura liberă directă și semnalul de lovitură liberă indirectă.',
+      actionLabel: 'Ridică brațul (Lovitură indirectă)',
+      resetLabel: 'Lovitură liberă directă',
+      countdownSec: null,
+      normalText: 'Lovitură liberă directă: golul direct în poarta adversă este valid.',
+      activeText: 'Lovitură liberă indirectă: brațul rămâne ridicat vertical până la atingerea altui jucător.'
+    },
+    scenario: {
+      question: 'La ce distanță de un zid format din 3 sau mai mulți apărători trebuie să stea jucătorii echipei în atac?',
+      options: ['Minimum 1 m', 'Minimum 2 m', 'Minimum 9,15 m'],
+      correctIndex: 0,
+      explanation: 'Conform Legii 13.2, dacă există un zid format din cel puțin 3 apărători, jucătorii atacanți trebuie să stea la minimum 1 m de zid.'
+    }
+  },
+  {
+    lawNumber: 14,
+    title: 'Legea 14 – Lovitura de pedeapsă',
+    subtitle: 'Execuție, poziția portarului pe linie, dubla atingere accidentală și abateri.',
+    sceneType: 'penalty',
+    detailedSections: [
+      {
+        heading: 'Poziționare și execuție',
+        points: [
+          'Mingea este așezată pe punctul de pedeapsă (11 m) și lovită spre înainte; jucătorii (cu excepția executantului și a portarului) stau în afara suprafeței de pedeapsă și la cel puțin 9,15 m de punctul de pedeapsă.',
+          'În momentul în care mingea este lovită, cel puțin o parte a unui picior al portarului apărător trebuie să atingă linia porții, să fie deasupra ei sau în spatele ei.'
+        ]
+      },
+      {
+        heading: 'Dubla atingere accidentală și abateri simultane',
+        points: [
+          'Dacă executantul atinge accidental mingea de două ori înainte ca aceasta să atingă alt jucător: dacă mingea intră în poartă se repetă; dacă nu intră, lovitură liberă indirectă.',
+          'Dacă portarul și executantul încalcă legea în același timp, executantul primește cartonaș galben și se acordă lovitură liberă indirectă în apărare.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Simulează executarea unei lovituri de pedeapsă de la 11 m.',
+      actionLabel: 'Execută lovitura de pedeapsă',
+      resetLabel: 'Resetează punctul de pedeapsă',
+      countdownSec: null,
+      normalText: 'Mingea pe punctul de pedeapsă; portarul pe linia porții; ceilalți jucători în afara careului.',
+      activeText: 'Lovitură de pedeapsă executată! Se verifică poziția portarului și eventualele intrări premature.'
+    },
+    scenario: {
+      question: 'La o lovitură de pedeapsă, executantul atinge accidental mingea de două ori și mingea nu intră în poartă. Ce se decide?',
+      options: [
+        'Se repetă lovitura de pedeapsă',
+        'Lovitură liberă indirectă pentru echipa în apărare',
+        'Lovitură de poartă'
+      ],
+      correctIndex: 1,
+      explanation: 'Conform Legii 14.2, la o dublă atingere accidentală înainte ca mingea să fie în joc, dacă mingea nu intră în poartă, se acordă lovitură liberă indirectă.'
+    }
+  },
+  {
+    lawNumber: 15,
+    title: 'Legea 15 – Aruncarea de la margine',
+    subtitle: 'Procedura de aruncare, distanța de 2 m și numărătoarea de 5 secunde la întârziere.',
+    sceneType: 'throwIn',
+    detailedSections: [
+      {
+        heading: 'Execuția regulamentară',
+        points: [
+          'Se acordă adversarilor ultimului jucător care a atins mingea înainte ca aceasta să depășească în întregime linia de margine.',
+          'La momentul aruncării, executantul are fața spre teren, are cel puțin o parte din fiecare picior pe linia de margine sau în afara ei și folosește ambele mâini din spate și pe deasupra capului.'
+        ]
+      },
+      {
+        heading: 'Gol direct, distanța de 2 m și 5 secunde',
+        points: [
+          'Nu se poate înscrie direct gol dintr-o aruncare de la margine (dacă intră direct în poartă fără a atinge alt jucător, se acordă lovitură de poartă sau corner).',
+          'Adversarii stau la minimum 2 m; dacă execuția este întârziată nejustificat, arbitrul pornește numărătoarea de 5 secunde, iar la expirare aruncarea trece la adversar.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Simulează o aruncare de la margine sau cronometrul de 5 secunde la întârziere.',
+      actionLabel: 'Pornește cronometru întârziere (5s)',
+      resetLabel: 'Execută aruncarea normal',
+      countdownSec: 5,
+      normalText: 'Executantul folosește ambele mâini deasupra capului; adversarii la ≥ 2 m.',
+      activeText: '5 secunde expirate! Aruncarea de la margine se acordă echipei adverse.'
+    },
+    scenario: {
+      question: 'Se poate înscrie direct gol în poarta adversă dintr-o aruncare de la margine?',
+      options: [
+        'Da, dacă este executată corect',
+        'Nu, mingea trebuie să atingă un alt jucător pentru a se marca gol',
+        'Doar dacă este aruncată din suprafața de pedeapsă'
+      ],
+      correctIndex: 1,
+      explanation: 'Conform Legii 15.1, nu se poate înscrie direct gol dintr-o aruncare de la margine.'
+    }
+  },
+  {
+    lawNumber: 16,
+    title: 'Legea 16 – Lovitura de poartă',
+    subtitle: 'Execuția din suprafața de poartă, poziția adversarilor și cronometrul de 5 secunde.',
+    sceneType: 'goalKick',
+    detailedSections: [
+      {
+        heading: 'Procedura de lovitură de poartă',
+        points: [
+          'Se acordă când mingea depășește în întregime linia de poartă, pe sol sau în aer, după ultimul contact cu un atacant și fără a se marca gol.',
+          'Mingea este lovită cu piciorul din orice punct al suprafeței de poartă de către un jucător al echipei în apărare (inclusiv portarul).'
+        ]
+      },
+      {
+        heading: 'Adversari, gol direct și limita de 5 secunde',
+        points: [
+          'Adversarii trebuie să rămână în afara suprafeței de pedeapsă până când mingea este în joc (lovită și mișcată clar).',
+          'Se poate înscrie direct gol împotriva adversarilor; dacă întârzie nejustificat și expiră cronometrul vizual de 5 secunde, se acordă lovitură de colț echipei adverse.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Testează lovitura de poartă și cronometrul de 5 secunde pentru întârziere.',
+      actionLabel: 'Pornește cronometru întârziere (5s)',
+      resetLabel: 'Execută lovitura de poartă',
+      countdownSec: 5,
+      normalText: 'Mingea este lovită din suprafața de poartă; adversarii sunt în afara suprafeței de pedeapsă.',
+      activeText: '5 secunde expirate! Se acordă lovitură de colț echipei adverse.'
+    },
+    scenario: {
+      question: 'Ce sancțiune se acordă dacă o echipă întârzie nejustificat lovitura de poartă și depășește cronometrul de 5 secunde?',
+      options: [
+        'Lovitură de colț pentru echipa adversă',
+        'Minge de arbitru',
+        'Aruncare de la margine'
+      ],
+      correctIndex: 0,
+      explanation: 'Conform Legii 16.2 și Legii 17, dacă lovitura de la poartă nu este executată în cele 5 secunde, se acordă lovitură de colț echipei adverse.'
+    }
+  },
+  {
+    lawNumber: 17,
+    title: 'Legea 17 – Lovitura de colț',
+    subtitle: 'Situațiile de acordare, arcul de colț, distanța de 9,15 m și golul direct.',
+    sceneType: 'corner',
+    detailedSections: [
+      {
+        heading: 'Când se acordă lovitura de colț',
+        points: [
+          'Când mingea depășește în întregime linia de poartă, pe sol sau în aer, după ce a atins ultima dată un jucător al echipei în apărare (fără gol).',
+          'De asemenea, se acordă când portarul depășește limita de 8 secunde de control al mingii sau când lovitura de poartă este întârziată peste 5 secunde.'
+        ]
+      },
+      {
+        heading: 'Execuție și distanță',
+        points: [
+          'Mingea se așază în arcul de colț cel mai apropiat; steagul de colț nu se mișcă.',
+          'Adversarii stau la minimum 9,15 m de arcul de colț până când mingea este în joc; se poate înscrie direct gol împotriva echipei adverse.'
+        ]
+      }
+    ],
+    simulation: {
+      prompt: 'Simulează executarea unei lovituri de colț din arcul de cerc.',
+      actionLabel: 'Execută lovitura de colț',
+      resetLabel: 'Resetează colțul terenului',
+      countdownSec: null,
+      normalText: 'Mingea este în arcul de colț; adversarii stau la minimum 9,15 m.',
+      activeText: 'Lovitură de colț executată! Mingea este în joc și poate intra direct în poarta adversă.'
+    },
+    scenario: {
+      question: 'La ce distanță de arcul de colț trebuie să rămână adversarii la executarea unei lovituri de colț?',
+      options: ['Minimum 5,5 m', 'Minimum 9,15 m', 'Minimum 11 m'],
+      correctIndex: 1,
+      explanation: 'Conform Legii 17.1, jucătorii echipei adverse trebuie să rămână la minimum 9,15 m de arcul de colț până când mingea este în joc.'
+    }
+  }
+];
+
+function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onGoToSubscriptions }) {
+  const law = LAWS_DETAILED_CATALOG.find(item => item.lawNumber === Number(lawNumber)) || LAWS_DETAILED_CATALOG[0];
+  const [simActive, setSimActive] = useState(false);
+  const [countdown, setCountdown] = useState(null);
+  const [selectedAns, setSelectedAns] = useState(null);
+  const [xpClaimed, setXpClaimed] = useState(false);
+  const [activeSectionIdx, setActiveSectionIdx] = useState(0);
+
+  useEffect(() => {
+    setSimActive(false);
+    setCountdown(null);
+    setSelectedAns(null);
+    setXpClaimed(false);
+    setActiveSectionIdx(0);
+  }, [lawNumber]);
+
+  useEffect(() => {
+    if (countdown === null || countdown <= 0) return;
+    const t = setTimeout(() => {
+      if (countdown === 1) {
+        setCountdown(0);
+        setSimActive(true);
+      } else {
+        setCountdown(c => c - 1);
+      }
+    }, 550);
+    return () => clearTimeout(t);
+  }, [countdown]);
+
+  function triggerSimulation() {
+    if (law.simulation.countdownSec) {
+      setCountdown(law.simulation.countdownSec);
+      setSimActive(false);
+    } else {
+      setSimActive(prev => !prev);
+    }
+  }
+
+  function resetSimulation() {
+    setCountdown(null);
+    setSimActive(false);
+  }
+
+  function handleAnswer(idx) {
+    setSelectedAns(idx);
+    if (idx === law.scenario.correctIndex && !xpClaimed) {
+      setXpClaimed(true);
+      onEarnXp?.(`lege-${law.lawNumber}-interactiv`, 25);
+    }
+  }
+
+  const isCompleted = completedIds?.includes(`lege-${law.lawNumber}-interactiv`);
+
+  return (
+    <div className="bg-white rounded-2xl border-2 border-[#F5B800] p-5 sm:p-7 space-y-6 shadow-sm">
+      <style>{`
+        @keyframes ifabBallGlide {
+          0% { transform: translateX(0px) rotate(0deg); }
+          100% { transform: translateX(120px) rotate(360deg); }
+        }
+        @keyframes ifabPulseSoft {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.1); }
+        }
+        .ifab-ball-glide { animation: ifabBallGlide 0.75s ease-out forwards; }
+        .ifab-pulse-soft { animation: ifabPulseSoft 1.4s ease-in-out infinite; }
+      `}</style>
+
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
+              Legea {law.lawNumber} / 17 • Modul Interactiv
+            </span>
+            {isCompleted && (
+              <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Parcurs & Salvat
+              </span>
+            )}
+          </div>
+          <h2 className="text-2xl font-black text-slate-900">{law.title}</h2>
+          <p className="text-sm text-slate-600">{law.subtitle}</p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {onGoToSubscriptions && (
+            <button
+              type="button"
+              onClick={onGoToSubscriptions}
+              className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-bold text-amber-950"
+            >
+              Abonamente
+            </button>
+          )}
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+            >
+              ← Înapoi la Module
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Secțiuni detaliate cu tab-uri interactive */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          {law.detailedSections.map((sec, idx) => (
+            <button
+              key={sec.heading}
+              type="button"
+              onClick={() => setActiveSectionIdx(idx)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
+                activeSectionIdx === idx
+                  ? 'bg-[#F5B800] text-slate-950'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              {idx + 1}. {sec.heading}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-4">
+          {law.detailedSections.map((sec, idx) => (
+            <div
+              key={sec.heading}
+              onClick={() => setActiveSectionIdx(idx)}
+              className={`p-4 rounded-2xl border transition cursor-pointer ${
+                activeSectionIdx === idx
+                  ? 'bg-amber-50/50 border-[#F5B800]'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <h3 className="font-black text-sm text-slate-900 mb-2">{sec.heading}</h3>
+              <ul className="space-y-2 text-xs sm:text-sm text-slate-700 list-disc pl-5">
+                {sec.points.map((pt, pIdx) => (
+                  <li key={pIdx} className="leading-relaxed">{pt}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Simulator animat al legii */}
+      <div className="rounded-2xl border border-amber-300 bg-amber-50/40 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-amber-600" />
+            <h3 className="font-black text-sm text-slate-900">Simulator Interactiv & Animat</h3>
+          </div>
+          {countdown !== null && (
+            <span className="px-3 py-1 rounded-full bg-slate-900 text-[#F5B800] font-mono text-xs font-black">
+              Cronometru: {countdown}s
+            </span>
+          )}
+        </div>
+
+        <p className="text-xs sm:text-sm text-slate-700">{law.simulation.prompt}</p>
+
+        <div className="rounded-2xl bg-gradient-to-r from-emerald-800 via-emerald-700 to-emerald-800 p-5 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-inner">
+          <div className="flex items-center gap-4">
+            <div
+              className={`w-12 h-12 rounded-full bg-white text-slate-950 flex items-center justify-center text-2xl shadow-md ${
+                simActive ? 'ifab-ball-glide' : 'ifab-pulse-soft'
+              }`}
+            >
+              ⚽
+            </div>
+            <div className="px-3 py-1.5 rounded-xl bg-black/25 text-xs font-black tracking-wide uppercase">
+              Legea {law.lawNumber} • {simActive ? 'Activ / Decizie' : 'Pregătit'}
+            </div>
+          </div>
+
+          <div className="text-xs sm:text-sm font-semibold text-emerald-50 max-w-md text-center sm:text-right">
+            {simActive ? law.simulation.activeText : law.simulation.normalText}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={triggerSimulation}
+            className="px-4 py-2.5 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5 transition"
+          >
+            <Play className="w-3.5 h-3.5" /> {law.simulation.actionLabel}
+          </button>
+          <button
+            type="button"
+            onClick={resetSimulation}
+            className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold text-xs flex items-center gap-1.5 transition"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> {law.simulation.resetLabel}
+          </button>
+        </div>
+      </div>
+
+      {/* Scenariu interactiv de arbitraj */}
+      <div className="rounded-2xl border border-slate-200 p-5 space-y-3 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-black uppercase text-amber-700">
+            Scenariu Practic de Arbitraj (+25 XP)
+          </span>
+          {xpClaimed && (
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+              +25 XP acordate
+            </span>
+          )}
+        </div>
+
+        <p className="font-bold text-sm text-slate-900">{law.scenario.question}</p>
+
+        <div className="space-y-2">
+          {law.scenario.options.map((opt, idx) => {
+            const isChosen = selectedAns === idx;
+            const isRight = idx === law.scenario.correctIndex;
+            let cls = 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800';
+            if (isChosen) {
+              cls = isRight
+                ? 'border-emerald-500 bg-emerald-50 text-emerald-950 font-bold'
+                : 'border-red-400 bg-red-50 text-red-950 font-bold';
+            }
+
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleAnswer(idx)}
+                className={`w-full p-3 rounded-xl border text-left text-xs sm:text-sm flex items-center justify-between gap-2 transition ${cls}`}
+              >
+                <span>{opt}</span>
+                {isChosen && (
+                  isRight
+                    ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    : <XCircle className="w-4 h-4 text-red-600 shrink-0" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {selectedAns !== null && (
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
+            <strong>Explicație regulamentară:</strong> {law.scenario.explanation}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -104,6 +1043,8 @@ export default function App() {
   const [activeModule, setActiveModule] = useState(null);
   const [selectedModuleNumber, setSelectedModuleNumber] = useState(1);
   const [showLegea1Interactive, setShowLegea1Interactive] = useState(false);
+  const [interactiveLawNumber, setInteractiveLawNumber] = useState(null);
+  const [selectedLawFilter, setSelectedLawFilter] = useState('all');
   const [restrictedLaw1Notice, setRestrictedLaw1Notice] = useState(false);
   const [moduleBonusXp, setModuleBonusXp] = useState(0);
   const [newModule, setNewModule] = useState({ order_index: 1, title: '', content: '' });
@@ -201,12 +1142,21 @@ export default function App() {
     return Array.from({ length: 18 }, (_, idx) => {
       const moduleNumber = idx + 1;
       const fromDb = modulesList.find(m => Number(m.order_index) === moduleNumber);
+      const lawDetail = LAWS_DETAILED_CATALOG.find(l => l.lawNumber === moduleNumber);
+      const lawSummaryText = lawDetail
+        ? lawDetail.detailedSections
+            .map(s => `${s.heading}: ${s.points.join(' ')}`)
+            .join('\n')
+        : null;
+
       return {
         id: fromDb?.id || `mod-${moduleNumber}`,
         order_index: moduleNumber,
+        lawNumber: moduleNumber <= 17 ? moduleNumber : null,
         title: fromDb?.title || baseTitles[idx],
         content:
           fromDb?.content ||
+          lawSummaryText ||
           `Modulul ${moduleNumber} din programa IFAB Mentor. Parcurge principiile cheie, situațiile practice de arbitraj și pregătește-te pentru evaluările teoretice.`,
         isLaw1: moduleNumber === 1
       };
@@ -243,6 +1193,7 @@ export default function App() {
     if (!allowedByPlan) {
       if (mod.isLaw1) {
         setShowLegea1Interactive(false);
+        setInteractiveLawNumber(null);
         setRestrictedLaw1Notice(true);
         setActiveModule(null);
         return;
@@ -255,9 +1206,15 @@ export default function App() {
     setRestrictedLaw1Notice(false);
     if (mod.isLaw1) {
       setActiveModule(null);
+      setInteractiveLawNumber(null);
       setShowLegea1Interactive(true);
+    } else if (mod.lawNumber && mod.lawNumber >= 2 && mod.lawNumber <= 17) {
+      setShowLegea1Interactive(false);
+      setActiveModule(null);
+      setInteractiveLawNumber(mod.lawNumber);
     } else {
       setShowLegea1Interactive(false);
+      setInteractiveLawNumber(null);
       setActiveModule(mod);
     }
   }
@@ -265,7 +1222,6 @@ export default function App() {
   const progressPct = Math.round((completedIds.length / Math.max(lessons.length, 1)) * 100);
   const avgScore = history.length ? (history.reduce((a, b) => a + b.score, 0) / history.length).toFixed(1) : '0.0';
 
-  // Calcul echilibrat al experienței (XP) din teste + activitate
   const testXp = history.reduce((sum, h) => {
     const baseAttempt = 25;
     const passBonus = h.passed ? 40 : 0;
@@ -312,7 +1268,6 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
-  // Abonament Realtime pentru mesaje fără dubluri + pop-up când nu ești pe tab-ul chat
   useEffect(() => {
     if (!user || !supabase?.channel) return;
     const channel = supabase
@@ -351,7 +1306,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [chatPopup]);
 
-  // Derulare automată la finalul listei de mesaje
   useEffect(() => {
     if (tab !== 'chat') return;
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -925,7 +1879,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Pop-up mesaj nou când utilizatorul nu este pe pagina Chat */}
       {chatPopup && tab !== 'chat' && (
         <div className="fixed bottom-4 right-4 z-50 max-w-sm w-[calc(100%-2rem)] bg-slate-900 text-white p-4 rounded-2xl shadow-2xl border border-amber-400/60 space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -1030,6 +1983,44 @@ export default function App() {
 
         {tab === 'lessons' && (
           <div className="space-y-6">
+            {/* Explorer Interactiv pentru toate cele 17 Legi */}
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-black text-lg text-slate-900">Explorator Interactiv Legile Jocului (Legile 1–17)</h2>
+                  <p className="text-xs text-slate-600">
+                    Selectează o lege pentru a parcurge punctele detaliate, simularea animată și scenariul practic (+25 XP).
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-w-full">
+                  {LAWS_DETAILED_CATALOG.map(item => {
+                    const active = (interactiveLawNumber || 1) === item.lawNumber;
+                    return (
+                      <button
+                        key={item.lawNumber}
+                        type="button"
+                        onClick={() => setInteractiveLawNumber(item.lawNumber)}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-black transition ${
+                          active
+                            ? 'bg-[#F5B800] text-slate-950'
+                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        L{item.lawNumber}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <InteractiveLawExplorer
+                lawNumber={interactiveLawNumber || 1}
+                onEarnXp={handleCompleteModuleOrLaw1}
+                completedIds={completedIds}
+                onGoToSubscriptions={() => navigateTo('subs')}
+              />
+            </div>
+
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
               <div>
                 <h2 className="font-black text-lg">Documente Oficiale — Legile Jocului & Ghiduri (PDF)</h2>
@@ -1054,6 +2045,7 @@ export default function App() {
                 </span>
               )}
             </div>
+
             <div className="space-y-4">
               {lessons.filter(l => !l.pdf_url).map((l, idx) => {
                 const isLocked = !isPaid && idx >= 3;
@@ -1080,12 +2072,23 @@ export default function App() {
 
                 return (
                   <div key={l.id} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-3">
-                    <div className="flex justify-between items-start gap-3">
+                    <div className="flex flex-wrap justify-between items-start gap-3">
                       <h3 className="font-bold text-lg text-slate-900">{l.title}</h3>
-                      <button onClick={() => toggleLessonDone(l.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${done ? 'bg-[#16A34A] text-white' : 'bg-slate-100 text-slate-700'}`}>
-                        <CheckCircle className="w-4 h-4" /> {done ? 'Finalizat' : 'Marchează finalizat'}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {l.law_number >= 1 && l.law_number <= 17 && (
+                          <button
+                            type="button"
+                            onClick={() => setInteractiveLawNumber(l.law_number)}
+                            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 hover:bg-[#F5B800] text-slate-950 transition"
+                          >
+                            Simulare Legea {l.law_number}
+                          </button>
+                        )}
+                        <button onClick={() => toggleLessonDone(l.id)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${done ? 'bg-[#16A34A] text-white' : 'bg-slate-100 text-slate-700'}`}>
+                          <CheckCircle className="w-4 h-4" /> {done ? 'Finalizat' : 'Marchează finalizat'}
+                        </button>
+                      </div>
                     </div>
                     <p className="text-slate-700 text-sm leading-relaxed">{l.content}</p>
                     <textarea placeholder="Notițele tale personale (se salvează automat)..." value={notes[l.id] || ''}
@@ -1146,6 +2149,17 @@ export default function App() {
                 onCompleteLesson={handleCompleteModuleOrLaw1}
                 completedLessons={completedIds}
               />
+            ) : interactiveLawNumber ? (
+              <InteractiveLawExplorer
+                lawNumber={interactiveLawNumber}
+                onEarnXp={handleCompleteModuleOrLaw1}
+                completedIds={completedIds}
+                onBack={() => setInteractiveLawNumber(null)}
+                onGoToSubscriptions={() => {
+                  setInteractiveLawNumber(null);
+                  navigateTo('subs');
+                }}
+              />
             ) : (
               <>
                 <div className="bg-[#FFFFFF] p-5 rounded-2xl border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
@@ -1156,7 +2170,7 @@ export default function App() {
                     <p className="text-xs text-slate-600">
                       Plan activ: <strong className="uppercase">{normalizedPlan}</strong> •{' '}
                       {maxAllowedModules === 18
-                        ? 'Ai acces la toate cele 18 module (inclusiv Legea 1 interactivă).'
+                        ? 'Ai acces la toate cele 18 module și la simulările interactive Legile 1–17.'
                         : maxAllowedModules === 5
                         ? 'Planul Standard permite deschiderea primelor 5 module (inclusiv Legea 1).'
                         : 'Planul Basic permite accesul la primele 3 module.'}
@@ -1218,7 +2232,10 @@ export default function App() {
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {catalogModules.map(mod => {
                       const isUnlocked = mod.order_index <= maxAllowedModules;
-                      const isDone = completedIds.includes(mod.id) || (mod.isLaw1 && completedIds.includes('legea-1-terenul-de-joc'));
+                      const isDone =
+                        completedIds.includes(mod.id) ||
+                        completedIds.includes(`lege-${mod.order_index}-interactiv`) ||
+                        (mod.isLaw1 && completedIds.includes('legea-1-terenul-de-joc'));
                       const isSelected = selectedModuleNumber === mod.order_index;
 
                       return (
@@ -1226,7 +2243,7 @@ export default function App() {
                           key={mod.id}
                           onClick={() => setSelectedModuleNumber(mod.order_index)}
                           className={`relative bg-[#FFFFFF] p-5 rounded-2xl border flex flex-col justify-between gap-3 cursor-pointer transition ${
-                            isSelected ? 'border-[#F59E0B] ring-2 ring-[#FEF3C7]' : 'border-[#E5E7EB]'
+                            isSelected ? 'border-[#F5B800] ring-2 ring-[#FEF3C7]' : 'border-[#E5E7EB]'
                           }`}
                         >
                           <div className={!isUnlocked ? 'blur-[2px] select-none space-y-2' : 'space-y-2'}>
@@ -1325,7 +2342,6 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Selector Test 1, Test 2, Test 3 în funcție de abonament */}
                 <div className="grid sm:grid-cols-3 gap-4 max-w-4xl mx-auto">
                   {testPresets.map(preset => {
                     const lockedByPlan = preset.requiresPaid && !isPaid;
