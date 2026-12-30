@@ -880,7 +880,6 @@ export default function App() {
         )}
 
         {tab === 'progress' && (
-                  {tab === 'progress' && (
           <div className="space-y-6">
             <div className="grid sm:grid-cols-3 gap-4">
               <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
