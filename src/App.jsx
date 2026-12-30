@@ -10,6 +10,7 @@ import Legea1Module from './components/Legea1Module';
 
 const CUSTOM_TESTS_STORAGE_KEY = 'ifab_mentor_custom_tests_v1';
 const WEB3FORMS_ACCESS_KEY = '15fb2e80-ff00-4c5f-8b54-ff49bfaa58f7';
+const BANK_IBAN = 'RO38REVO0000168762886038';
 const SITE_ORIGIN = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://www.ifabmentor.ro';
 const BRAND_LOGO_URL = `${SITE_ORIGIN}/logo.png`;
 
@@ -159,27 +160,82 @@ function buildBrandEmailHtml({
 }
 
 async function dispatchBrandedEmail({ toEmail, userName, subject, emailPayload }) {
-  if (!toEmail) return;
+  if (!toEmail) return { ok: false, error: 'Lipsește adresa de email a destinatarului.' };
+
+  const finalSubject = subject || emailPayload?.subject || 'Notificare IFAB Mentor';
+  const recipientName = userName || 'Arbitru';
   const html = buildBrandEmailHtml({
     ...emailPayload,
-    subject: subject || emailPayload.subject,
-    userName: userName || 'Arbitru'
+    subject: finalSubject,
+    userName: recipientName
   });
+  const plainText = `${emailPayload?.heading || ''}\n\nSalut, ${recipientName}!\n\n${emailPayload?.paragraph1 || ''}\n${emailPayload?.paragraph2 || ''}\n\n${emailPayload?.calloutText || ''}\n\nLink: ${emailPayload?.ctaUrl || 'https://www.ifabmentor.ro'}\n\nCu respect,\nEchipa IFAB Mentor`;
 
-  await fetch('https://api.web3forms.com/submit', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-    body: JSON.stringify({
-      access_key: WEB3FORMS_ACCESS_KEY,
-      subject: subject || emailPayload.subject || 'Notificare IFAB Mentor',
-      from_name: 'IFAB Mentor',
-      to_email: toEmail,
-      email: toEmail,
-      recipient_name: userName || 'Arbitru',
-      html_message: html,
-      message: `${emailPayload.heading || ''}\n\nSalut, ${userName || 'Arbitru'}!\n\n${emailPayload.paragraph1 || ''}\n${emailPayload.paragraph2 || ''}\n\n${emailPayload.calloutText || ''}\n\nLink: ${emailPayload.ctaUrl || 'https://www.ifabmentor.ro'}\n\nCu respect,\nEchipa IFAB Mentor`
-    })
-  }).catch(() => {});
+  // 1) Încearcă trimiterea reală către destinatar prin Supabase Edge Function (ex. send-branded-email)
+  let deliveredToRecipient = false;
+  if (supabase?.functions?.invoke) {
+    try {
+      const { data, error } = await supabase.functions.invoke('send-branded-email', {
+        body: {
+          to: toEmail,
+          recipientName,
+          subject: finalSubject,
+          html,
+          text: plainText
+        }
+      });
+      if (!error && !data?.error) {
+        deliveredToRecipient = true;
+      }
+    } catch {
+      // Dacă Edge Function nu este încă deployată, trecem la fallback-ul Web3Forms fără a întrerupe fluxul
+    }
+  }
+
+  // 2) Fallback Web3Forms (notifică adresa configurată pe cheia Web3Forms cu mesaj curat, fără HTML brut)
+  try {
+    await fetch('https://api.web3forms.com/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        access_key: WEB3FORMS_ACCESS_KEY,
+        subject: `${finalSubject} [Destinatar: ${toEmail}]`,
+        from_name: 'IFAB Mentor',
+        recipient_email: toEmail,
+        recipient_name: recipientName,
+        message: `Destinatar intenționat: ${toEmail} (${recipientName})\n\n${plainText}`
+      })
+    });
+  } catch {
+    // ignoră erorile de rețea la fallback
+  }
+
+  return {
+    ok: deliveredToRecipient,
+    deliveredToRecipient,
+    warning: deliveredToRecipient
+      ? ''
+      : 'Edge Function „send-branded-email” nu este încă activă în Supabase — clientul va primi emailul direct după configurarea funcției de trimitere SMTP/Resend.'
+  };
+}
+
+function redirectToBankingAppWithIban(iban = BANK_IBAN, planName = '', amountLabel = '') {
+  const cleanIban = String(iban || BANK_IBAN).replace(/\s+/g, '');
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(cleanIban).catch(() => {});
+  }
+
+  // Încearcă deschiderea aplicației bancare (Revolut deep link) pe dispozitive mobile/desktop
+  const revolutUrl = `revolut://pay?iban=${encodeURIComponent(cleanIban)}${
+    amountLabel ? `&note=${encodeURIComponent(`Abonament IFAB Mentor ${planName} - ${amountLabel}`)}` : ''
+  }`;
+
+  if (typeof window !== 'undefined') {
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    if (isMobile) {
+      window.location.href = revolutUrl;
+    }
+  }
 }
 
 const ADMIN_EMAIL_PRESETS = {
@@ -1851,6 +1907,9 @@ export default function App() {
   const [sendingAdminEmail, setSendingAdminEmail] = useState(false);
   const [adminEmailFeedback, setAdminEmailFeedback] = useState('');
 
+  // Stare informare plată / redirecționare IBAN
+  const [bankTransferNotice, setBankTransferNotice] = useState(null);
+
   const messagesEndRef = useRef(null);
   const tabRef = useRef(tab);
   const userIdRef = useRef(null);
@@ -2872,15 +2931,25 @@ export default function App() {
 
     setSendingAdminEmail(true);
     try {
+      let deliveredCount = 0;
+      let fallbackWarning = '';
       for (const r of recipients) {
-        await dispatchBrandedEmail({
+        const res = await dispatchBrandedEmail({
           toEmail: r.email,
           userName: r.full_name || r.email.split('@')[0],
           subject: adminEmailForm.subject,
           emailPayload: adminEmailForm
         });
+        if (res?.deliveredToRecipient) deliveredCount += 1;
+        if (res?.warning) fallbackWarning = res.warning;
       }
-      setAdminEmailFeedback(`Emailul (${adminEmailForm.label || adminEmailType}) a fost trimis către ${recipients.length} utilizator(i)!`);
+      if (deliveredCount === recipients.length) {
+        setAdminEmailFeedback(`Emailul (${adminEmailForm.label || adminEmailType}) a fost trimis către ${recipients.length} utilizator(i)!`);
+      } else {
+        setAdminEmailFeedback(
+          `Cererea pentru ${recipients.length} destinatar(i) a fost procesată. ${fallbackWarning || 'Notificarea internă a fost trimisă prin formularul de backup.'}`
+        );
+      }
     } catch {
       setAdminEmailFeedback('A apărut o eroare la trimiterea emailurilor.');
     } finally {
@@ -2888,10 +2957,18 @@ export default function App() {
     }
   }
 
-  async function requestPlan(planName) {
+  async function requestPlan(planName, planPrice = '') {
     if (!user) return;
     await supabase.from('profiles').update({ requested_plan: planName }).eq('id', user.id);
     setProfile({ ...profile, requested_plan: planName });
+
+    // Redirecționare în aplicația bancară către IBAN-ul RO38REVO0000168762886038
+    redirectToBankingAppWithIban(BANK_IBAN, planName, planPrice);
+    setBankTransferNotice({
+      planName,
+      planPrice,
+      iban: BANK_IBAN
+    });
 
     await dispatchBrandedEmail({
       toEmail: 'gsebastianbefit@gmail.com',
@@ -2901,10 +2978,10 @@ export default function App() {
         badgeBg: '#eab308',
         badgeIcon: '★',
         heading: `Cerere Activare Plan ${planName}`,
-        paragraph1: `Utilizatorul ${profile?.full_name || user?.email} (${user?.email}) a solicitat planul ${planName}.`,
-        paragraph2: 'Intră în panoul Admin pentru a aproba și seta perioada de valabilitate.',
+        paragraph1: `Utilizatorul ${profile?.full_name || user?.email} (${user?.email}) a solicitat planul ${planName}${planPrice ? ` (${planPrice})` : ''}.`,
+        paragraph2: `IBAN transfer: ${BANK_IBAN}. Intră în panoul Admin pentru a aproba și seta perioada de valabilitate.`,
         calloutIcon: '🛡️',
-        calloutText: `Plan solicitat: ${planName}`,
+        calloutText: `Plan solicitat: ${planName} • IBAN: ${BANK_IBAN}`,
         ctaText: 'Deschide Panoul Admin →',
         ctaUrl: `${SITE_ORIGIN}/#admin`,
         secondaryNote: 'IFAB Mentor — Notificare Sistem'
@@ -2919,17 +2996,17 @@ export default function App() {
         badgeBg: '#eab308',
         badgeIcon: '★',
         heading: `Cererea ta pentru ${planName} a fost trimisă!`,
-        paragraph1: `Am înregistrat solicitarea ta pentru abonamentul ${planName} pe platforma IFAB Mentor.`,
-        paragraph2: 'Vei primi acces imediat ce cererea este confirmată de administrator.',
+        paragraph1: `Am înregistrat solicitarea ta pentru abonamentul ${planName}${planPrice ? ` (${planPrice})` : ''} pe platforma IFAB Mentor.`,
+        paragraph2: `Efectuează transferul în aplicația bancară către IBAN ${BANK_IBAN}, iar accesul va fi activat după confirmare.`,
         calloutIcon: '🛡️',
-        calloutText: 'Poți verifica statusul cererii oricând în secțiunea Abonamente.',
+        calloutText: `IBAN plată: ${BANK_IBAN}`,
         ctaText: 'Vezi Abonamentele →',
         ctaUrl: `${SITE_ORIGIN}/#subs`,
         secondaryNote: 'Mulțumim că faci parte din comunitatea IFAB Mentor!'
       }
     });
 
-    alert(`Cererea pentru planul ${planName} a fost trimisă! Administratorul a fost notificat pe email.`);
+    alert(`Cererea pentru planul ${planName} a fost trimisă! IBAN-ul ${BANK_IBAN} a fost copiat și s-a inițiat deschiderea aplicației bancare.`);
   }
 
   async function adminApprovePlan(targetUserId, planName) {
@@ -4014,6 +4091,26 @@ export default function App() {
 
         {tab === 'subs' && (
           <div className="space-y-6">
+            {bankTransferNotice && (
+              <div className="bg-amber-50 border-2 border-[#F5B800] p-5 rounded-2xl space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black uppercase text-amber-900">
+                    Transfer Bancar Inițiat • Plan {bankTransferNotice.planName} {bankTransferNotice.planPrice ? `(${bankTransferNotice.planPrice})` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => redirectToBankingAppWithIban(bankTransferNotice.iban, bankTransferNotice.planName, bankTransferNotice.planPrice)}
+                    className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs"
+                  >
+                    Deschide Aplicația Bancară / Copiază IBAN
+                  </button>
+                </div>
+                <p className="text-xs text-slate-800">
+                  IBAN destinat: <strong className="font-mono text-sm select-all">{bankTransferNotice.iban}</strong>. Dacă aplicația bancară nu s-a deschis automat, copiază IBAN-ul de mai sus și finalizează transferul în aplicația ta bancară.
+                </p>
+              </div>
+            )}
+
             <div className="bg-white p-6 rounded-2xl border-2 border-[#F5B800] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-black text-lg">Suport Prioritar - Întreabă Mentorul IFAB</h3>
@@ -4075,7 +4172,7 @@ export default function App() {
                         ⏳ Cerere trimisă (în așteptare activare)
                       </div>
                     ) : (
-                      <button onClick={() => requestPlan(p.name)}
+                      <button onClick={() => requestPlan(p.name, p.price)}
                         className="mt-6 w-full py-2.5 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-900 font-bold text-xs flex items-center justify-center gap-1.5 transition">
                         <Lock className="w-3.5 h-3.5" /> Solicită Activare {p.name} ({p.price})
                       </button>
@@ -4422,458 +4519,136 @@ export default function App() {
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Acces Abonament</label>
                     <select
                       value={draftTest.requiredPlan || 'Standard'}
-                      onChange={e => {
-                        const planVal = e.target.value;
-                        setDraftTest(prev => ({
-                          ...prev,
-                          requiredPlan: planVal,
-                          requiresPaid: planVal !== 'Basic'
-                        }));
-                      }}
+                      onChange={e => setDraftTest(prev => ({ ...prev, requiredPlan: e.target.value }))}
                       className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
                     >
-                      <option value="Basic">Basic (Gratuit pentru toți)</option>
-                      <option value="Standard">Standard & Premium</option>
+                      <option value="Basic">Basic (Gratuit)</option>
+                      <option value="Standard">Standard / Premium</option>
                       <option value="Premium">Doar Premium</option>
                     </select>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="text-xs font-bold text-slate-700">
-                    Selectează întrebarea (1 – 20):{' '}
-                    <span className="text-amber-700">
-                      Întrebarea {activeDraftQuestionIdx + 1} / 20 • Corectă: Varianta {currentDraftQ.correct_index}
+                {/* Selector rapid pentru oricare din cele 20 întrebări */}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700">
+                      Selectează întrebarea (1 – 20): Întrebarea #{activeDraftQuestionIdx + 1}
                     </span>
+                    <button
+                      type="button"
+                      onClick={fillDraftQuestionsFromBank}
+                      className="px-3 py-1 rounded-lg bg-white hover:bg-amber-50 border border-slate-300 text-xs font-bold text-slate-800"
+                    >
+                      Completează 20 întrebări din bancă
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={fillDraftQuestionsFromBank}
-                    className="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs"
-                  >
-                    Completează 20 întrebări din bancă (Salvare auto)
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {draftSlots.map((slot, idx) => {
-                    const isSelectedQ = idx === activeDraftQuestionIdx;
-                    return (
+                  <div className="flex flex-wrap gap-1.5">
+                    {draftSlots.map((slot, qIdx) => (
                       <button
-                        key={slot.id || idx}
+                        key={slot.id || qIdx}
                         type="button"
-                        onClick={() => setActiveDraftQuestionIdx(idx)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-black transition ${
-                          isSelectedQ
-                            ? 'bg-[#F5B800] text-slate-950'
+                        onClick={() => setActiveDraftQuestionIdx(qIdx)}
+                        className={`w-8 h-8 rounded-lg text-xs font-black transition ${
+                          activeDraftQuestionIdx === qIdx
+                            ? 'bg-slate-900 text-[#F5B800]'
                             : 'bg-white border border-slate-200 text-slate-700 hover:bg-amber-50'
                         }`}
                       >
-                        Î{idx + 1}
+                        {qIdx + 1}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
 
+                {/* Formular editare întrebare curentă din cele 20 */}
                 <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
-                  <div className="grid sm:grid-cols-4 gap-2">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Legea (1–17)</label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-black text-amber-800">
+                      Editare Întrebarea #{activeDraftQuestionIdx + 1} / 20
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-bold text-slate-600">Legea:</label>
                       <input
                         type="number"
                         min={1}
                         max={17}
                         value={currentDraftQ.law_number}
-                        onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { law_number: Number(e.target.value) || 11 })}
-                        className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                        onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { law_number: Number(e.target.value) || 1 })}
+                        className="w-16 p-1.5 rounded-lg border border-slate-300 text-xs"
                       />
-                    </div>
-                    <div className="sm:col-span-3">
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                        Enunț Întrebarea #{activeDraftQuestionIdx + 1}
-                      </label>
-                      <input
-                        value={currentDraftQ.question_text}
-                        onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { question_text: e.target.value })}
-                        placeholder="Scrie enunțul întrebării..."
-                        className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid sm:grid-cols-2 gap-2">
-                    {[0, 1, 2, 3].map(optIdx => {
-                      const isCorrectOpt = Number(currentDraftQ.correct_index) === optIdx;
-                      return (
-                        <div
-                          key={optIdx}
-                          className={`p-2.5 rounded-xl border space-y-1.5 ${
-                            isCorrectOpt ? 'bg-emerald-50/70 border-emerald-400' : 'bg-slate-50/60 border-slate-200'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <label className="text-[11px] font-bold text-slate-700">Varianta {optIdx}</label>
-                            <button
-                              type="button"
-                              onClick={() => updateDraftQuestion(activeDraftQuestionIdx, { correct_index: optIdx })}
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-black transition ${
-                                isCorrectOpt
-                                  ? 'bg-[#16A34A] text-white'
-                                  : 'bg-white border border-slate-300 text-slate-700 hover:bg-emerald-50'
-                              }`}
-                            >
-                              {isCorrectOpt ? '✓ CORECTĂ' : 'Marchează corectă'}
-                            </button>
-                          </div>
-                          <input
-                            value={currentDraftQ.options[optIdx] || ''}
-                            onChange={e =>
-                              updateDraftQuestion(activeDraftQuestionIdx, qPrev => {
-                                const nextOpts = [...qPrev.options];
-                                nextOpts[optIdx] = e.target.value;
-                                return { ...qPrev, options: nextOpts };
-                              })
-                            }
-                            placeholder={`Text varianta ${optIdx}...`}
-                            className="w-full p-2 rounded-lg border border-slate-300 bg-white text-xs"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="grid sm:grid-cols-3 gap-2 items-end">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Varianta Corectă Selectată</label>
+                      <label className="text-xs font-bold text-slate-600">Varianta corectă:</label>
                       <select
                         value={currentDraftQ.correct_index}
                         onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { correct_index: Number(e.target.value) })}
-                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                        className="p-1.5 rounded-lg border border-emerald-400 bg-emerald-50 text-emerald-950 text-xs font-black"
                       >
-                        <option value={0}>Varianta 0 (Prima)</option>
-                        <option value={1}>Varianta 1 (A doua)</option>
-                        <option value={2}>Varianta 2 (A treia)</option>
-                        <option value={3}>Varianta 3 (A patra)</option>
+                        <option value={0}>Varianta 1 (Index 0)</option>
+                        <option value={1}>Varianta 2 (Index 1)</option>
+                        <option value={2}>Varianta 3 (Index 2)</option>
+                        <option value={3}>Varianta 4 (Index 3)</option>
                       </select>
                     </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Explicație Regulamentară</label>
-                      <input
-                        value={currentDraftQ.explanation}
-                        onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { explanation: e.target.value })}
-                        placeholder="Explicația răspunsului corect conform IFAB..."
-                        className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
-                      />
-                    </div>
                   </div>
-                </div>
-              </div>
-            </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
-              <h3 className="font-bold">5. Mesaje Suport Prioritar (vizibile doar 4 zile)</h3>
-              {messages.filter(m => m.channel === 'support').length === 0 ? (
-                <p className="text-xs text-slate-500">Nu există întrebări de suport prioritar în ultimele 4 zile.</p>
-              ) : (
-                <div className="space-y-3">
-                  {messages.filter(m => m.channel === 'support').map((m, idx) => (
-                    <div key={getMessageKey(m) || idx} className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200 space-y-2 text-xs">
-                      <div className="flex justify-between items-center">
-                        <span className="font-bold text-slate-900">{m.sender_name}</span>
-                        <span className="text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
-                      </div>
-                      <p className="text-slate-800">{m.content}</p>
-                      <div className="flex gap-2 pt-1">
+                  <input
+                    placeholder="Enunțul întrebării..."
+                    value={currentDraftQ.question_text}
+                    onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { question_text: e.target.value })}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold"
+                  />
+
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {[0, 1, 2, 3].map(oIdx => (
+                      <div key={oIdx} className="flex items-center gap-2">
+                        <span className={`text-[11px] font-black px-2 py-1 rounded ${
+                          Number(currentDraftQ.correct_index) === oIdx
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}>
+                          V{oIdx + 1}
+                        </span>
                         <input
-                          placeholder="Scrie răspunsul privat pentru acest membru..."
-                          value={replyTexts[idx] || ''}
-                          onChange={e => setReplyTexts({ ...replyTexts, [idx]: e.target.value })}
-                          className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                          placeholder={`Varianta ${oIdx + 1}`}
+                          value={currentDraftQ.options[oIdx] || ''}
+                          onChange={e =>
+                            updateDraftQuestion(activeDraftQuestionIdx, prevQ => {
+                              const nextOpts = [...prevQ.options];
+                              nextOpts[oIdx] = e.target.value;
+                              return { ...prevQ, options: nextOpts };
+                            })
+                          }
+                          className="flex-1 p-2 rounded-xl border border-slate-300 text-xs"
                         />
-                        <button
-                          type="button"
-                          onClick={() => replyPrioritySupport(m.user_id, idx)}
-                          className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs"
-                        >
-                          Trimite Răspuns
-                        </button>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+
+                  <input
+                    placeholder="Explicație regulamentară..."
+                    value={currentDraftQ.explanation || ''}
+                    onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { explanation: e.target.value })}
+                    className="w-full p-2 rounded-xl border border-slate-300 text-xs"
+                  />
                 </div>
-              )}
+              </div>
             </div>
-
-            {/* 6. Trimitere Emailuri Personalizate cu Șablon Prestabilit Editabil (Știre, Important, Abonament, Lecție) */}
-            <form onSubmit={handleSendAdminCustomEmail} className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <Mail className="w-5 h-5 text-amber-600" />
-                  <div>
-                    <h3 className="font-black text-base text-slate-900">
-                      6. Trimite Emailuri Personalizate — Șablon Prestabilit Editabil
-                    </h3>
-                    <p className="text-xs text-slate-600">
-                      Alege tipul (Știre, Important, Abonament, Lecție), editează orice câmp și trimite către un utilizator, mai mulți sau toți odată.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAdminEmailPreview(prev => !prev)}
-                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs flex items-center gap-1.5"
-                >
-                  <Eye className="w-3.5 h-3.5" /> {showAdminEmailPreview ? 'Ascunde Previzualizarea' : 'Arată Previzualizarea'}
-                </button>
-              </div>
-
-              {adminEmailFeedback && (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold">
-                  {adminEmailFeedback}
-                </div>
-              )}
-
-              {/* Selector șablon prestabilit */}
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-600 uppercase">Alege șablonul prestabilit (editabil):</div>
-                <div className="flex flex-wrap gap-2">
-                  {Object.values(ADMIN_EMAIL_PRESETS).map(preset => (
-                    <button
-                      key={preset.key}
-                      type="button"
-                      onClick={() => applyAdminEmailPreset(preset.key)}
-                      className={`px-4 py-2 rounded-xl text-xs font-black transition ${
-                        adminEmailType === preset.key
-                          ? 'bg-[#F5B800] text-slate-950 shadow-xs'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {preset.badgeIcon} {preset.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Selector destinatari: un utilizator / mai mulți / toți */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setAdminRecipientMode('selected')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
-                        adminRecipientMode === 'selected' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300 text-slate-700'
-                      }`}
-                    >
-                      Utilizator(i) selectat(ți) ({selectedRecipientIds.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAdminRecipientMode('all')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
-                        adminRecipientMode === 'all' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300 text-slate-700'
-                      }`}
-                    >
-                      Toți utilizatorii odată ({allUsers.length})
-                    </button>
-                  </div>
-
-                  {adminRecipientMode === 'selected' && (
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedRecipientIds(allUsers.map(u => u.id))}
-                        className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-950 font-bold text-[11px]"
-                      >
-                        Selectează toți
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedRecipientIds([])}
-                        className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-800 font-bold text-[11px]"
-                      >
-                        Deselectează
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {adminRecipientMode === 'selected' ? (
-                  <div className="max-h-44 overflow-y-auto grid sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
-                    {allUsers.map(u => {
-                      const checked = selectedRecipientIds.includes(u.id);
-                      return (
-                        <label
-                          key={u.id}
-                          className={`p-2.5 rounded-xl border text-xs flex items-center gap-2 cursor-pointer transition ${
-                            checked ? 'bg-amber-50 border-[#F5B800] font-bold' : 'bg-white border-slate-200'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleRecipientSelection(u.id)}
-                            className="rounded border-slate-300"
-                          />
-                          <span className="truncate">{u.full_name || u.email} ({u.email})</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-600 font-semibold">
-                    Emailul va fi trimis către toți cei {allUsers.length} utilizatori înregistrați.
-                  </p>
-                )}
-              </div>
-
-              {/* Câmpuri editabile ale emailului */}
-              <div className="grid sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Subiect Email</label>
-                  <input
-                    required
-                    value={adminEmailForm.subject}
-                    onChange={e => setAdminEmailForm(prev => ({ ...prev, subject: e.target.value }))}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Titlu Principal (Heading)</label>
-                  <input
-                    required
-                    value={adminEmailForm.heading}
-                    onChange={e => setAdminEmailForm(prev => ({ ...prev, heading: e.target.value }))}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Icon Badge</label>
-                    <input
-                      value={adminEmailForm.badgeIcon}
-                      onChange={e => setAdminEmailForm(prev => ({ ...prev, badgeIcon: e.target.value }))}
-                      className="w-full p-2.5 rounded-xl border border-slate-300 text-xs text-center"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Culoare Badge</label>
-                    <input
-                      type="color"
-                      value={adminEmailForm.badgeBg}
-                      onChange={e => setAdminEmailForm(prev => ({ ...prev, badgeBg: e.target.value }))}
-                      className="w-full h-[38px] p-1 rounded-xl border border-slate-300 bg-white cursor-pointer"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Icon Casetă</label>
-                    <input
-                      value={adminEmailForm.calloutIcon}
-                      onChange={e => setAdminEmailForm(prev => ({ ...prev, calloutIcon: e.target.value }))}
-                      className="w-full p-2.5 rounded-xl border border-slate-300 text-xs text-center"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Paragraf 1</label>
-                  <textarea
-                    rows={2}
-                    required
-                    value={adminEmailForm.paragraph1}
-                    onChange={e => setAdminEmailForm(prev => ({ ...prev, paragraph1: e.target.value }))}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Paragraf 2</label>
-                  <textarea
-                    rows={2}
-                    value={adminEmailForm.paragraph2}
-                    onChange={e => setAdminEmailForm(prev => ({ ...prev, paragraph2: e.target.value }))}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Text Casetă Evidențiată (Galben-Pal)</label>
-                  <input
-                    value={adminEmailForm.calloutText}
-                    onChange={e => setAdminEmailForm(prev => ({ ...prev, calloutText: e.target.value }))}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Text Buton</label>
-                  <input
-                    value={adminEmailForm.ctaText}
-                    onChange={e => setAdminEmailForm(prev => ({ ...prev, ctaText: e.target.value }))}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Link Buton (URL)</label>
-                  <input
-                    value={adminEmailForm.ctaUrl}
-                    onChange={e => setAdminEmailForm(prev => ({ ...prev, ctaUrl: e.target.value }))}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Notă Finală (înainte de semnătură)</label>
-                <input
-                  value={adminEmailForm.secondaryNote}
-                  onChange={e => setAdminEmailForm(prev => ({ ...prev, secondaryNote: e.target.value }))}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
-                />
-              </div>
-
-              {showAdminEmailPreview && (
-                <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <div className="text-xs font-bold text-slate-600 uppercase">Previzualizare Email (stil identic cu modelul & logoul site-ului):</div>
-                  <div className="rounded-2xl border border-slate-300 overflow-hidden bg-[#eef1f5]">
-                    <iframe
-                      title="Previzualizare Email IFAB Mentor"
-                      srcDoc={previewEmailHtml}
-                      className="w-full h-[640px] border-0"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={sendingAdminEmail}
-                  className="px-6 py-3 rounded-xl bg-[#F5B800] hover:bg-amber-500 disabled:opacity-60 text-slate-950 font-black text-xs flex items-center gap-2"
-                >
-                  <Send className="w-4 h-4" />
-                  {sendingAdminEmail ? 'Se trimite...' : 'Trimite Emailul'}
-                </button>
-              </div>
-            </form>
 
             <form onSubmit={addModuleAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
-              <h3 className="font-bold">Adaugă Modul Nou în Secțiunea „Modul”</h3>
+              <h3 className="font-bold">Adaugă Modul Nou</h3>
               <div className="grid sm:grid-cols-4 gap-2">
                 <input
                   type="number"
                   min={1}
                   required
-                  placeholder="Ordine (ex. 1)"
+                  placeholder="Ordine (1-19)"
                   value={newModule.order_index}
                   onChange={e => setNewModule({ ...newModule, order_index: e.target.value })}
                   className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 />
                 <input
                   required
-                  placeholder="Titlu modul (ex. Modulul 1 – Legea 11 Ofsaid)"
+                  placeholder="Titlu modul"
                   value={newModule.title}
                   onChange={e => setNewModule({ ...newModule, title: e.target.value })}
                   className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
@@ -4881,8 +4656,8 @@ export default function App() {
               </div>
               <textarea
                 required
-                rows={4}
-                placeholder="Conținutul modulului..."
+                rows={3}
+                placeholder="Conținut modul..."
                 value={newModule.content}
                 onChange={e => setNewModule({ ...newModule, content: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
@@ -4919,42 +4694,277 @@ export default function App() {
                   className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
                 />
                 <div className="flex gap-2">
-                  <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">
-                    Salvează Modificările
-                  </button>
-                  <button type="button" onClick={() => setEditingModule(null)} className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">
-                    Anulează
-                  </button>
+                  <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Salvează</button>
+                  <button type="button" onClick={() => setEditingModule(null)} className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">Anulează</button>
                 </div>
               </form>
             )}
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
-              <h3 className="font-bold">Gestiune Module Existente ({modulesList.length})</h3>
-              {modulesList.length === 0 ? (
-                <p className="text-xs text-slate-500">Nu există module adăugate încă în baza de date.</p>
-              ) : (
-                <div className="space-y-2">
-                  {modulesList.map(m => (
-                    <div key={m.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs">
-                      <div>
-                        <span className="font-bold text-amber-700">#{m.order_index} • </span>
-                        <span className="font-semibold text-slate-900">{m.title}</span>
-                      </div>
-                      <div className="flex gap-1.5 shrink-0">
+              <h3 className="font-bold">Gestiune Module ({modulesList.length} în baza de date / 19 în catalog)</h3>
+              <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                {modulesList.map(m => (
+                  <div key={m.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs">
+                    <div>
+                      <span className="font-bold text-amber-700">Modul {m.order_index} • </span>
+                      <span className="font-semibold text-slate-900">{m.title}</span>
+                    </div>
+                    <div className="flex gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setEditingModule(m)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold"
+                      >
+                        Editează
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteModuleAdmin(m.id)}
+                        className="px-2.5 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold"
+                      >
+                        Șterge
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Trimitere Emailuri Editabile către Utilizatori */}
+            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <Mail className="w-5 h-5 text-amber-600" />
+                  <div>
+                    <h3 className="font-black text-base text-slate-900">
+                      Trimite Email către Utilizatori (Știre, Important, Abonament, Lecție)
+                    </h3>
+                    <p className="text-xs text-slate-600">
+                      Alege tipul de email, editează fiecare secțiune a template-ului și previzualizează exact cum va arăta.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAdminEmailPreview(prev => !prev)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs flex items-center gap-1.5"
+                >
+                  <Eye className="w-3.5 h-3.5" /> {showAdminEmailPreview ? 'Ascunde Previzualizarea' : 'Arată Previzualizarea'}
+                </button>
+              </div>
+
+              {/* Butoane tip email */}
+              <div className="flex flex-wrap gap-2">
+                {Object.values(ADMIN_EMAIL_PRESETS).map(preset => (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    onClick={() => applyAdminEmailPreset(preset.key)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
+                      adminEmailType === preset.key
+                        ? 'bg-slate-900 text-[#F5B800]'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200'
+                    }`}
+                  >
+                    {preset.badgeIcon} {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <form onSubmit={handleSendAdminCustomEmail} className="grid lg:grid-cols-12 gap-5">
+                <div className={`${showAdminEmailPreview ? 'lg:col-span-6' : 'lg:col-span-12'} space-y-3`}>
+                  {/* Destinatari */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-700">Destinatari:</span>
+                      <div className="flex gap-1.5">
                         <button
                           type="button"
-                          onClick={() => setEditingModule(m)}
-                          className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold"
+                          onClick={() => setAdminRecipientMode('selected')}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                            adminRecipientMode === 'selected' ? 'bg-[#F5B800] text-slate-950' : 'bg-white border border-slate-300 text-slate-700'
+                          }`}
                         >
-                          Editează
+                          Utilizatori selectați ({selectedRecipientIds.length})
                         </button>
                         <button
                           type="button"
-                          onClick={() => deleteModuleAdmin(m.id)}
-                          className="px-2.5 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold"
+                          onClick={() => setAdminRecipientMode('all')}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                            adminRecipientMode === 'all' ? 'bg-[#F5B800] text-slate-950' : 'bg-white border border-slate-300 text-slate-700'
+                          }`}
                         >
-                          Șterge
+                          Toți utilizatorii ({allUsers.length})
+                        </button>
+                      </div>
+                    </div>
+
+                    {adminRecipientMode === 'selected' && (
+                      <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                        {allUsers.map(u => {
+                          const checked = selectedRecipientIds.includes(u.id);
+                          return (
+                            <label
+                              key={u.id}
+                              className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs cursor-pointer"
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleRecipientSelection(u.id)}
+                                />
+                                <span className="font-bold text-slate-900 truncate">{u.full_name || 'Arbitru'}</span>
+                                <span className="text-slate-500 truncate">({u.email})</span>
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
+                                {u.subscription_plan || 'Basic'}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Câmpuri editabile ale emailului */}
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Subiect Email</label>
+                      <input
+                        required
+                        value={adminEmailForm.subject}
+                        onChange={e => setAdminEmailForm(prev => ({ ...prev, subject: e.target.value }))}
+                        className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Titlu Principal (Heading)</label>
+                      <input
+                        required
+                        value={adminEmailForm.heading}
+                        onChange={e => setAdminEmailForm(prev => ({ ...prev, heading: e.target.value }))}
+                        className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Paragraf 1</label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={adminEmailForm.paragraph1}
+                      onChange={e => setAdminEmailForm(prev => ({ ...prev, paragraph1: e.target.value }))}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Paragraf 2</label>
+                    <textarea
+                      rows={2}
+                      value={adminEmailForm.paragraph2}
+                      onChange={e => setAdminEmailForm(prev => ({ ...prev, paragraph2: e.target.value }))}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Caseta Evidențiată (Callout)</label>
+                    <input
+                      value={adminEmailForm.calloutText}
+                      onChange={e => setAdminEmailForm(prev => ({ ...prev, calloutText: e.target.value }))}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Text Buton CTA</label>
+                      <input
+                        value={adminEmailForm.ctaText}
+                        onChange={e => setAdminEmailForm(prev => ({ ...prev, ctaText: e.target.value }))}
+                        className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Link Buton CTA</label>
+                      <input
+                        value={adminEmailForm.ctaUrl}
+                        onChange={e => setAdminEmailForm(prev => ({ ...prev, ctaUrl: e.target.value }))}
+                        className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Notă Finală</label>
+                    <input
+                      value={adminEmailForm.secondaryNote}
+                      onChange={e => setAdminEmailForm(prev => ({ ...prev, secondaryNote: e.target.value }))}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+
+                  {adminEmailFeedback && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-bold">
+                      {adminEmailFeedback}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={sendingAdminEmail}
+                    className="w-full py-3 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition disabled:opacity-60"
+                  >
+                    <Send className="w-4 h-4" />
+                    {sendingAdminEmail ? 'Se trimite emailul...' : `Trimite Email (${adminEmailForm.label || adminEmailType})`}
+                  </button>
+                </div>
+
+                {showAdminEmailPreview && (
+                  <div className="lg:col-span-6">
+                    <div className="text-xs font-bold text-slate-500 uppercase mb-2">
+                      Previzualizare Live Email
+                    </div>
+                    <div className="rounded-2xl border border-slate-200 overflow-hidden bg-[#eef1f5] p-2 max-h-[620px] overflow-y-auto">
+                      <div dangerouslySetInnerHTML={{ __html: previewEmailHtml }} />
+                    </div>
+                  </div>
+                )}
+              </form>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-3">
+              <h3 className="font-bold text-base flex items-center gap-2">
+                <span>⭐ Mesaje Suport Prioritar (Premium)</span>
+                <span className="text-xs bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full">
+                  {messages.filter(m => m.channel === 'support').length}
+                </span>
+              </h3>
+              <p className="text-xs text-slate-500">Răspunsurile tale sunt private și vizibile doar pentru membrul respectiv (se șterg automat după 4 zile).</p>
+              {messages.filter(m => m.channel === 'support').length === 0 ? (
+                <p className="text-xs text-slate-400 italic">Nu există întrebări de suport prioritar momentan.</p>
+              ) : (
+                <div className="space-y-3">
+                  {messages.filter(m => m.channel === 'support').map((m, idx) => (
+                    <div key={getMessageKey(m) || idx} className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200 space-y-2">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="font-bold text-slate-900">{m.sender_name}</span>
+                        <span className="text-slate-400">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
+                      </div>
+                      <p className="text-xs text-slate-800 whitespace-pre-wrap">{m.content}</p>
+                      <div className="flex gap-2 pt-1">
+                        <input
+                          placeholder="Scrie răspunsul privat pentru acest arbitru..."
+                          value={replyTexts[idx] || ''}
+                          onChange={e => setReplyTexts({ ...replyTexts, [idx]: e.target.value })}
+                          className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        />
+                        <button type="button" onClick={() => replyPrioritySupport(m.user_id, idx)}
+                          className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs">
+                          Răspunde privat
                         </button>
                       </div>
                     </div>
@@ -4965,10 +4975,6 @@ export default function App() {
           </div>
         )}
       </main>
-
-      <footer className="bg-slate-900 text-slate-400 text-xs py-4 px-4 text-center border-t border-slate-800">
-        IFAB Mentor • Platformă Educațională pentru Arbitrii de Fotbal • Conform Legilor Jocului IFAB
-      </footer>
     </div>
   );
 }
