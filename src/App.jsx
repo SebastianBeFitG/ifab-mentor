@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { supabase, PDF_BUCKET } from './supabase';
 import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './data';
-
+import Legea1Module from './components/Legea1Module';
 function Logo() {
   return (
     <div className="flex items-center select-none">
@@ -35,7 +35,7 @@ export default function App() {
   const [completedIds, setCompletedIds] = useState([]);
   const [notes, setNotes] = useState({});
   const [pdfUrl, setPdfUrl] = useState('');
-
+  const [selectedModule, setSelectedModule] = useState(null);
   const [questions, setQuestions] = useState(SEED_QUESTIONS);
   const [quizActive, setQuizActive] = useState(false);
   const [quizList, setQuizList] = useState([]);
