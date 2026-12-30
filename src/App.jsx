@@ -2,140 +2,248 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   BookOpen, CheckCircle, Clock, Award, CreditCard, Shield, Users,
   MessageSquare, Calendar, LogOut, FileText, Send, RefreshCw, Trophy, Lock,
-  Sparkles, Play, RotateCcw, CheckCircle2, XCircle, Tv, Layers, Plus, Trash2, Edit3
+  Sparkles, Play, RotateCcw, CheckCircle2, XCircle, Tv, Layers, Plus, Trash2, Edit3, Mail, Eye
 } from 'lucide-react';
 import { supabase, PDF_BUCKET } from './supabase';
 import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './data';
 import Legea1Module from './components/Legea1Module';
 
 const CUSTOM_TESTS_STORAGE_KEY = 'ifab_mentor_custom_tests_v1';
+const WEB3FORMS_ACCESS_KEY = '15fb2e80-ff00-4c5f-8b54-ff49bfaa58f7';
+const SITE_ORIGIN = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://www.ifabmentor.ro';
+const BRAND_LOGO_URL = `${SITE_ORIGIN}/logo.png`;
 
-const LOGO_URL =
-  typeof window !== 'undefined' && window.location?.origin
-    ? `${window.location.origin}/logo.png`
-    : '/logo.png';
-
-function escapeHtml(value = '') {
-  return String(value)
+function escapeHtml(str = '') {
+  return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
 
-function buildStyledEmailHtml({
-  kind = 'general',
-  recipientName = 'Arbitru',
-  ctaUrl = '',
-  ctaLabel = '',
-  details = [],
-  bodyParagraphs = []
+function buildBrandEmailHtml({
+  subject = 'Notificare IFAB Mentor',
+  badgeBg = '#16a34a',
+  badgeIcon = '✓',
+  heading = 'Notificare IFAB Mentor',
+  userName = 'Arbitru',
+  paragraph1 = '',
+  paragraph2 = '',
+  calloutIcon = '🛡️',
+  calloutText = '',
+  ctaText = 'Accesează platforma →',
+  ctaUrl = 'https://www.ifabmentor.ro',
+  secondaryNote = 'Mulțumim că faci parte din comunitatea IFAB Mentor!'
 }) {
-  const titles = {
-    signup: {
-      badge: 'Confirmare Cont Nou',
-      heading: 'Bun venit la IFAB Mentor!',
-      lead: 'Îți mulțumim că te-ai alăturat comunității de arbitri. Confirmă adresa de email pentru a activa contul și a începe pregătirea pe Legile Jocului.'
-    },
-    recovery: {
-      badge: 'Recuperare Parolă',
-      heading: 'Resetarea parolei contului tău',
-      lead: 'Am primit o solicitare de resetare a parolei pentru contul tău IFAB Mentor. Folosește butonul de mai jos pentru a seta o parolă nouă.'
-    },
-    subscription: {
-      badge: 'Solicitare Abonament',
-      heading: 'Cerere de activare abonament înregistrată',
-      lead: 'Solicitarea ta de abonament a fost recepționată și urmează să fie verificată și activată de administrator.'
-    },
-    support: {
-      badge: 'Suport Prioritar Mentor',
-      heading: 'Întrebare trimisă către Mentorul IFAB',
-      lead: 'Am înregistrat mesajul tău prioritar privind regulamentul sau fazele de joc pentru analiză.'
-    },
-    general: {
-      badge: 'Notificare IFAB Mentor',
-      heading: 'Informare IFAB Mentor',
-      lead: 'Ai primit o notificare din partea platformei IFAB Mentor.'
-    }
-  };
+  const safeName = escapeHtml(userName || 'Arbitru');
+  const safeHeading = escapeHtml(heading);
+  const safeP1 = escapeHtml(paragraph1);
+  const safeP2 = escapeHtml(paragraph2);
+  const safeCalloutIcon = escapeHtml(calloutIcon);
+  const safeCalloutText = escapeHtml(calloutText);
+  const safeCtaText = escapeHtml(ctaText);
+  const safeCtaUrl = escapeHtml(ctaUrl || 'https://www.ifabmentor.ro');
+  const safeNote = escapeHtml(secondaryNote);
+  const safeSubject = escapeHtml(subject);
 
-  const meta = titles[kind] || titles.general;
-  const safeName = escapeHtml(recipientName || 'Arbitru');
-  const safeCtaUrl = escapeHtml(ctaUrl);
-  const safeCtaLabel = escapeHtml(ctaLabel);
-  const safeLogoUrl = escapeHtml(LOGO_URL);
-
-  const detailsRows = (details || [])
-    .filter(d => d && (d.label || d.value))
-    .map(
-      d => `
-        <tr>
-          <td style="padding:6px 0;color:#64748b;font-size:13px;font-weight:600;width:140px;vertical-align:top;">${escapeHtml(d.label)}:</td>
-          <td style="padding:6px 0;color:#0f172a;font-size:13px;font-weight:700;vertical-align:top;">${escapeHtml(d.value)}</td>
-        </tr>`
-    )
-    .join('');
-
-  const extraParagraphs = (bodyParagraphs || [])
-    .filter(Boolean)
-    .map(
-      p => `<p style="margin:0 0 14px;color:#334155;font-size:14px;line-height:1.65;">${escapeHtml(p)}</p>`
-    )
-    .join('');
-
-  const ctaBlock =
-    safeCtaUrl && safeCtaLabel
-      ? `
-        <div style="margin:24px 0;">
-          <a href="${safeCtaUrl}" style="display:inline-block;background:#F5B800;color:#0f172a;text-decoration:none;font-weight:800;font-size:14px;padding:12px 22px;border-radius:12px;">
-            ${safeCtaLabel}
-          </a>
-        </div>`
-      : '';
-
-  return `<!doctype html>
+  return `<!DOCTYPE html>
 <html lang="ro">
-<body style="margin:0;padding:24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
-  <div style="max-width:580px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;">
-    <div style="background:#0f172a;padding:20px 24px;border-bottom:4px solid #F5B800;">
-      <table cellpadding="0" cellspacing="0" border="0" style="width:100%;">
-        <tr>
-          <td style="width:44px;vertical-align:middle;">
-            <div style="width:40px;height:40px;border-radius:12px;background:#ffffff;padding:4px;text-align:center;">
-              <img src="${safeLogoUrl}" alt="IFAB Mentor" style="width:32px;height:32px;object-fit:contain;display:block;margin:0 auto;" />
-            </div>
-          </td>
-          <td style="padding-left:12px;vertical-align:middle;">
-            <div style="font-size:17px;font-weight:900;color:#ffffff;letter-spacing:-0.01em;">
-              IFAB <span style="color:#F5B800;">Mentor</span>
-            </div>
-            <div style="font-size:11px;color:#cbd5e1;margin-top:2px;">${escapeHtml(meta.badge)}</div>
-          </td>
-        </tr>
-      </table>
-    </div>
-    <div style="padding:24px;">
-      <p style="margin:0 0 12px;color:#0f172a;font-size:14px;font-weight:700;">Salut, ${safeName},</p>
-      <h1 style="margin:0 0 10px;font-size:20px;font-weight:900;color:#0f172a;">${escapeHtml(meta.heading)}</h1>
-      <p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.65;">${escapeHtml(meta.lead)}</p>
-      ${extraParagraphs}
-      ${
-        detailsRows
-          ? `<table cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;margin:16px 0;">${detailsRows}</table>`
-          : ''
-      }
-      ${ctaBlock}
-      <p style="margin:18px 0 0;color:#64748b;font-size:12px;line-height:1.6;">
-        Dacă nu ai inițiat tu această acțiune, poți ignora în siguranță acest mesaj.
-      </p>
-    </div>
-    <div style="background:#f1f5f9;padding:14px 24px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
-      Cu respect, echipa <strong style="color:#0f172a;">IFAB Mentor</strong>.
-    </div>
-  </div>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeSubject}</title>
+</head>
+<body style="margin:0; padding:16px; background-color:#eef1f5; font-family: Arial, Helvetica, sans-serif; color:#111827;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px; background-color:#ffffff; border-radius:14px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,0.12);">
+          <!-- HEADER IDENTIC CU MODELUL -->
+          <tr>
+            <td style="background-color:#111317; padding:18px 24px; border-bottom:4px solid #facc15;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td width="110" valign="middle">
+                    <img src="${BRAND_LOGO_URL}" alt="IFAB Mentor" width="96" style="display:block; max-width:96px; height:auto; border:0; background-color:#ffffff; padding:6px; border-radius:10px;" />
+                  </td>
+                  <td valign="middle" style="padding-left:14px; border-left:2px solid #facc15;">
+                    <div style="color:#ffffff; font-size:24px; font-weight:800; line-height:1.15; letter-spacing:0.2px;">IFAB Mentor</div>
+                    <div style="color:#e5e7eb; font-size:12px; line-height:1.4; margin-top:4px;">
+                      Învață regulamentul. Controlează jocul.<br />
+                      Evoluează în carieră.
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- CORP EMAIL -->
+          <tr>
+            <td style="padding:26px 28px 20px 28px; text-align:left; background-color:#ffffff;">
+              <div style="text-align:center; margin-bottom:14px;">
+                <span style="display:inline-block; width:54px; height:54px; line-height:54px; border-radius:50%; background-color:${escapeHtml(badgeBg)}; color:#ffffff; font-size:26px; font-weight:bold; box-shadow:0 3px 10px rgba(0,0,0,0.12);">
+                  ${escapeHtml(badgeIcon)}
+                </span>
+              </div>
+
+              <h1 style="margin:0 0 18px 0; text-align:center; font-size:26px; line-height:1.25; font-weight:800; color:#111827;">
+                ${safeHeading}
+              </h1>
+
+              <p style="margin:0 0 12px 0; font-size:15px; line-height:1.5; font-weight:700; color:#111827;">
+                Salut, ${safeName}!
+              </p>
+
+              ${safeP1 ? `<p style="margin:0 0 12px 0; font-size:15px; line-height:1.55; color:#1f2937;">${safeP1}</p>` : ''}
+              ${safeP2 ? `<p style="margin:0 0 20px 0; font-size:15px; line-height:1.55; color:#1f2937;">${safeP2}</p>` : ''}
+
+              ${safeCalloutText ? `
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fef3c7; border-radius:10px; margin-bottom:22px;">
+                <tr>
+                  <td width="46" valign="middle" align="center" style="padding:14px 6px 14px 14px; font-size:22px;">
+                    ${safeCalloutIcon}
+                  </td>
+                  <td valign="middle" style="padding:14px 16px 14px 6px; font-size:14px; line-height:1.45; color:#111827; font-weight:600;">
+                    ${safeCalloutText}
+                  </td>
+                </tr>
+              </table>` : ''}
+
+              ${safeCtaText ? `
+              <div style="text-align:center; margin:18px 0 20px 0;">
+                <a href="${safeCtaUrl}" style="display:inline-block; background-color:#facc15; color:#111827; text-decoration:none; font-weight:800; font-size:15px; padding:13px 30px; border-radius:999px; box-shadow:0 3px 10px rgba(250,204,21,0.35);">
+                  ${safeCtaText}
+                </a>
+              </div>` : ''}
+
+              ${safeNote ? `
+              <p style="margin:0 0 20px 0; text-align:center; font-size:14px; line-height:1.5; font-weight:700; color:#111827;">
+                ${safeNote}
+              </p>` : ''}
+
+              <div style="border-left:3px solid #facc15; padding-left:12px; margin-top:8px;">
+                <div style="font-size:13px; color:#374151; font-style:italic;">Cu respect,</div>
+                <div style="font-size:15px; font-weight:800; color:#111827; margin-top:2px;">Echipa IFAB Mentor</div>
+                <div style="font-size:13px; color:#111827; font-style:italic; margin-top:2px;">Împreună pentru performanță!</div>
+              </div>
+            </td>
+          </tr>
+
+          <!-- FOOTER IDENTIC CU MODELUL -->
+          <tr>
+            <td style="background-color:#111317; padding:16px 24px; border-top:4px solid #facc15;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td valign="middle" style="color:#ffffff; font-size:14px;">
+                    <a href="https://www.ifabmentor.ro" style="color:#ffffff; text-decoration:none; margin-right:12px;">🌐</a>
+                    <a href="https://www.ifabmentor.ro" style="color:#ffffff; text-decoration:none; margin-right:12px; font-weight:800;">f</a>
+                    <a href="https://www.ifabmentor.ro" style="color:#ffffff; text-decoration:none; margin-right:12px;">▶</a>
+                    <a href="https://www.ifabmentor.ro" style="color:#ffffff; text-decoration:none;">◎</a>
+                  </td>
+                  <td valign="middle" align="right">
+                    <a href="https://www.ifabmentor.ro" style="color:#ffffff; font-size:14px; font-weight:800; text-decoration:none;">
+                      www.ifabmentor.ro
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 }
+
+async function dispatchBrandedEmail({ toEmail, userName, subject, emailPayload }) {
+  if (!toEmail) return;
+  const html = buildBrandEmailHtml({
+    ...emailPayload,
+    subject: subject || emailPayload.subject,
+    userName: userName || 'Arbitru'
+  });
+
+  await fetch('https://api.web3forms.com/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify({
+      access_key: WEB3FORMS_ACCESS_KEY,
+      subject: subject || emailPayload.subject || 'Notificare IFAB Mentor',
+      from_name: 'IFAB Mentor',
+      to_email: toEmail,
+      email: toEmail,
+      recipient_name: userName || 'Arbitru',
+      html_message: html,
+      message: `${emailPayload.heading || ''}\n\nSalut, ${userName || 'Arbitru'}!\n\n${emailPayload.paragraph1 || ''}\n${emailPayload.paragraph2 || ''}\n\n${emailPayload.calloutText || ''}\n\nLink: ${emailPayload.ctaUrl || 'https://www.ifabmentor.ro'}\n\nCu respect,\nEchipa IFAB Mentor`
+    })
+  }).catch(() => {});
+}
+
+const ADMIN_EMAIL_PRESETS = {
+  stire: {
+    key: 'stire',
+    label: 'Știre',
+    badgeBg: '#2563eb',
+    badgeIcon: '📰',
+    subject: 'Știre nouă pe platforma IFAB Mentor',
+    heading: 'Noutăți din comunitatea IFAB Mentor!',
+    paragraph1: 'Am publicat o știre nouă pe platformă dedicată arbitrilor și pregătirii conform Legilor Jocului IFAB.',
+    paragraph2: 'Intră în cont pentru a citi detalii, actualizări și resurse utile pentru meciurile tale.',
+    calloutIcon: '⚽',
+    calloutText: 'Rămâi la curent cu actualizările de regulament, analizele de fază și noutățile din arbitraj.',
+    ctaText: 'Citește știrea →',
+    ctaUrl: 'https://www.ifabmentor.ro',
+    secondaryNote: 'Mulțumim că faci parte din comunitatea IFAB Mentor!'
+  },
+  important: {
+    key: 'important',
+    label: 'Important',
+    badgeBg: '#dc2626',
+    badgeIcon: '!',
+    subject: 'Anunț IMPORTANT — IFAB Mentor',
+    heading: 'Comunicare Importantă pentru Arbitri',
+    paragraph1: 'Acest mesaj conține o informare importantă privind activitatea, regulamentele sau contul tău pe platforma IFAB Mentor.',
+    paragraph2: 'Te rugăm să verifici notificările din panoul tău și să ții cont de recomandările transmise.',
+    calloutIcon: '⚠️',
+    calloutText: 'Atenție: verifică detaliile din platformă înainte de următoarea sesiune de pregătire sau delegare.',
+    ctaText: 'Vezi anunțul important →',
+    ctaUrl: 'https://www.ifabmentor.ro',
+    secondaryNote: 'Împreună pentru performanță!'
+  },
+  abonament: {
+    key: 'abonament',
+    label: 'Abonament',
+    badgeBg: '#eab308',
+    badgeIcon: '★',
+    subject: 'Informații Abonament — IFAB Mentor',
+    heading: 'Actualizare privind Abonamentul tău',
+    paragraph1: 'Îți transmitem detalii importante legate de planul tău de abonament pe platforma IFAB Mentor.',
+    paragraph2: 'Poți verifica oricând statusul abonamentului, durata rămasă și beneficiile incluse din secțiunea Abonamente.',
+    calloutIcon: '🛡️',
+    calloutText: 'Planurile Standard și Premium deblochează module interactive, teste suplimentare și certificat digital.',
+    ctaText: 'Gestionează abonamentul →',
+    ctaUrl: 'https://www.ifabmentor.ro/#subs',
+    secondaryNote: 'Mulțumim că faci parte din comunitatea IFAB Mentor!'
+  },
+  lectie: {
+    key: 'lectie',
+    label: 'Lecție',
+    badgeBg: '#16a34a',
+    badgeIcon: '✓',
+    subject: 'Lecție nouă disponibilă — IFAB Mentor',
+    heading: 'Lecție Nouă Adăugată în Platformă!',
+    paragraph1: 'O nouă lecție și simulare practică conform Legilor Jocului IFAB este acum disponibilă în contul tău.',
+    paragraph2: 'Parcurge teoria, rezolvă scenariile și marchează lecția ca finalizată pentru a acumula XP.',
+    calloutIcon: '📘',
+    calloutText: 'Exersează constant fazele de joc pentru a-ți consolida deciziile pe teren și la examene.',
+    ctaText: 'Deschide lecția →',
+    ctaUrl: 'https://www.ifabmentor.ro/#lessons',
+    secondaryNote: 'Mult succes la studiu și pe teren!'
+  }
+};
 
 function buildTwentyQuestionSlots(existingQuestions = [], fallbackPool = SEED_QUESTIONS) {
   const pool = existingQuestions.length > 0
@@ -177,36 +285,13 @@ function canUserAccessTestPreset(preset, { isAdmin, subscriptionPlan, isPaid }) 
 }
 
 function Logo() {
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const ensureLink = (rel, sizes = null) => {
-      let el = sizes
-        ? document.querySelector(`link[rel="${rel}"][sizes="${sizes}"]`)
-        : document.querySelector(`link[rel="${rel}"]`);
-      if (!el) {
-        el = document.createElement('link');
-        el.rel = rel;
-        if (sizes) el.sizes = sizes;
-        document.head.appendChild(el);
-      }
-      el.href = '/logo.png';
-    };
-    ensureLink('icon');
-    ensureLink('apple-touch-icon', '180x180');
-  }, []);
-
   return (
-    <div className="inline-flex items-center gap-2.5 select-none shrink-0">
-      <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-white border border-slate-200 shadow-xs flex items-center justify-center p-1 overflow-hidden">
-        <img
-          src="/logo.png"
-          alt="IFAB Mentor"
-          className="w-full h-full object-contain"
-        />
-      </span>
-      <span className="font-black text-sm sm:text-base tracking-tight text-slate-900 leading-none">
-        IFAB <span className="text-[#F5B800]">Mentor</span>
-      </span>
+    <div className="flex items-center select-none">
+      <img
+        src="/logo.png"
+        alt="IFAB Mentor"
+        className="h-14 w-auto object-contain"
+      />
     </div>
   );
 }
@@ -1690,6 +1775,7 @@ export default function App() {
   const [selectedModule, setSelectedModule] = useState(null);
   const [questions, setQuestions] = useState(SEED_QUESTIONS);
 
+  // Teste de 20 întrebări create / gestionate de Admin (salvare automată)
   const [customTests, setCustomTests] = useState(() => {
     try {
       const raw = localStorage.getItem(CUSTOM_TESTS_STORAGE_KEY);
@@ -1734,6 +1820,7 @@ export default function App() {
   const [activeDraftQuestionIdx, setActiveDraftQuestionIdx] = useState(0);
   const [autoSaveStatus, setAutoSaveStatus] = useState('Salvat automat');
 
+  // Selectare test ("Test 1", "Test 2", "Test 3" + testele create de Admin)
   const [selectedTestNumber, setSelectedTestNumber] = useState(1);
   const [quizActive, setQuizActive] = useState(false);
   const [quizList, setQuizList] = useState([]);
@@ -1754,6 +1841,15 @@ export default function App() {
   const [moduleBonusXp, setModuleBonusXp] = useState(0);
   const [newModule, setNewModule] = useState({ order_index: 1, title: '', content: '' });
   const [editingModule, setEditingModule] = useState(null);
+
+  // Stare pentru trimitere emailuri editabile de către Admin
+  const [adminEmailType, setAdminEmailType] = useState('stire');
+  const [adminRecipientMode, setAdminRecipientMode] = useState('selected'); // 'selected' | 'all'
+  const [selectedRecipientIds, setSelectedRecipientIds] = useState([]);
+  const [adminEmailForm, setAdminEmailForm] = useState(() => ({ ...ADMIN_EMAIL_PRESETS.stire }));
+  const [showAdminEmailPreview, setShowAdminEmailPreview] = useState(true);
+  const [sendingAdminEmail, setSendingAdminEmail] = useState(false);
+  const [adminEmailFeedback, setAdminEmailFeedback] = useState('');
 
   const messagesEndRef = useRef(null);
   const tabRef = useRef(tab);
@@ -1776,6 +1872,7 @@ export default function App() {
     }
   }, [customTests]);
 
+  // Salvare automată a testului aflat în creare/editare
   useEffect(() => {
     if (isFirstDraftSyncRef.current) {
       isFirstDraftSyncRef.current = false;
@@ -2201,6 +2298,25 @@ export default function App() {
     if (newPassword.length < 6) return alert('Parola trebuie să aibă minim 6 caractere.');
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) return alert(error.message);
+    if (user?.email) {
+      await dispatchBrandedEmail({
+        toEmail: user.email,
+        userName: profile?.full_name || 'Arbitru',
+        subject: 'Parolă actualizată — IFAB Mentor',
+        emailPayload: {
+          badgeBg: '#16a34a',
+          badgeIcon: '✓',
+          heading: 'Parolă Actualizată cu Succes!',
+          paragraph1: 'Parola contului tău pe platforma IFAB Mentor a fost schimbată cu succes.',
+          paragraph2: 'Te poți autentifica oricând folosind noua parolă pentru a continua pregătirea.',
+          calloutIcon: '🛡️',
+          calloutText: 'Dacă nu ai efectuat tu această modificare, contactează imediat echipa IFAB Mentor.',
+          ctaText: 'Intră în cont →',
+          ctaUrl: SITE_ORIGIN,
+          secondaryNote: 'Mulțumim că faci parte din comunitatea IFAB Mentor!'
+        }
+      });
+    }
     alert('Parola a fost actualizată cu succes!');
     setResettingPassword(false);
     setNewPassword('');
@@ -2228,7 +2344,7 @@ export default function App() {
       setProfile(prof);
       if (Array.isArray(prof.completed_lessons)) setCompletedIds(prof.completed_lessons);
       if (prof.user_notes && typeof prof.user_notes === 'object') setNotes(prof.user_notes);
-      if (prof.role === 'admin') {
+      if (prof.role === 'admin' || u.email === 'gsebastianbefit@gmail.com') {
         const { data: usersList } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
         if (usersList) setAllUsers(usersList);
       }
@@ -2304,46 +2420,64 @@ export default function App() {
   async function handleAuth(e) {
     e.preventDefault();
     setAuthMsg('');
-    const redirectOrigin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
-
     if (authMode === 'signup') {
       if (password !== confirmPass) return setAuthMsg('Parolele nu coincid.');
       const { error } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          data: { full_name: fullName, category },
-          ...(redirectOrigin ? { emailRedirectTo: redirectOrigin } : {})
+          emailRedirectTo: SITE_ORIGIN,
+          data: { full_name: fullName, category }
         }
       });
       if (error) return setAuthMsg(error.message);
-      buildStyledEmailHtml({
-        kind: 'signup',
-        recipientName: fullName || email,
-        ctaUrl: redirectOrigin,
-        ctaLabel: 'Deschide IFAB Mentor',
-        details: [
-          { label: 'Cont / Email', value: email },
-          { label: 'Categorie', value: category }
-        ]
+
+      await dispatchBrandedEmail({
+        toEmail: email,
+        userName: fullName || email.split('@')[0],
+        subject: 'Confirmare Cont & Bun Venit — IFAB Mentor',
+        emailPayload: {
+          badgeBg: '#16a34a',
+          badgeIcon: '✓',
+          heading: 'Confirmare Email & Cont Creat!',
+          paragraph1: 'Contul tău pe platforma IFAB Mentor a fost înregistrat.',
+          paragraph2: 'Confirmă adresa de email din mesajul de verificare pentru a activa autentificarea completă.',
+          calloutIcon: '🛡️',
+          calloutText: 'Contul tău îți oferă acces la lecții, teste cronometrate, statistici, meciuri și comunitatea arbitrilor.',
+          ctaText: 'Accesează platforma →',
+          ctaUrl: SITE_ORIGIN,
+          secondaryNote: 'Mulțumim că faci parte din comunitatea IFAB Mentor!'
+        }
       });
+
       setAuthMsg('Cont creat! Verifică emailul pentru confirmare sau conectează-te.');
     } else if (authMode === 'login') {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) setAuthMsg('Email sau parolă incorectă.');
     } else {
-      const { error } = await supabase.auth.resetPasswordForEmail(
-        email,
-        redirectOrigin ? { redirectTo: redirectOrigin } : undefined
-      );
-      if (error) return setAuthMsg(error.message);
-      buildStyledEmailHtml({
-        kind: 'recovery',
-        recipientName: email,
-        ctaUrl: redirectOrigin,
-        ctaLabel: 'Resetează parola',
-        details: [{ label: 'Adresă email', value: email }]
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: SITE_ORIGIN
       });
+      if (error) return setAuthMsg(error.message);
+
+      await dispatchBrandedEmail({
+        toEmail: email,
+        userName: email.split('@')[0],
+        subject: 'Recuperare Parolă — IFAB Mentor',
+        emailPayload: {
+          badgeBg: '#eab308',
+          badgeIcon: '🔑',
+          heading: 'Resetare Parolă Cont',
+          paragraph1: 'Am primit o solicitare de resetare a parolei pentru contul tău asociat acestei adrese de email.',
+          paragraph2: 'Folosește linkul trimis de sistem pentru a seta o parolă nouă și a-ți securiza contul.',
+          calloutIcon: '🛡️',
+          calloutText: 'Dacă nu ai solicitat tu resetarea parolei, poți ignora acest mesaj în siguranță.',
+          ctaText: 'Deschide IFAB Mentor →',
+          ctaUrl: SITE_ORIGIN,
+          secondaryNote: 'Împreună pentru performanță!'
+        }
+      });
+
       setAuthMsg('Link de resetare trimis pe email!');
     }
   }
@@ -2535,30 +2669,23 @@ export default function App() {
       }
     }
 
-    const styledHtml = buildStyledEmailHtml({
-      kind: 'support',
-      recipientName: profile?.full_name || user?.email || 'Arbitru',
-      details: [
-        { label: 'Arbitru', value: profile?.full_name || 'Nespecificat' },
-        { label: 'Email', value: user?.email || '' },
-        { label: 'Statut', value: 'Abonament Premium' }
-      ],
-      bodyParagraphs: [textToSend]
+    await dispatchBrandedEmail({
+      toEmail: 'gsebastianbefit@gmail.com',
+      userName: profile?.full_name || user?.email || 'Arbitru Premium',
+      subject: `Suport Prioritar Premium - ${profile?.full_name || user?.email}`,
+      emailPayload: {
+        badgeBg: '#eab308',
+        badgeIcon: '★',
+        heading: 'Întrebare Nouă — Suport Prioritar',
+        paragraph1: `Arbitrul ${profile?.full_name || user?.email} (${user?.email}) a trimis o întrebare prioritară.`,
+        paragraph2: textToSend,
+        calloutIcon: '🛡️',
+        calloutText: 'Răspunde din panoul Admin -> Mesaje Suport Prioritar.',
+        ctaText: 'Deschide Platforma →',
+        ctaUrl: SITE_ORIGIN,
+        secondaryNote: 'IFAB Mentor — Suport Prioritar'
+      }
     });
-
-    fetch('https://api.web3forms.com/submit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({
-        access_key: '15fb2e80-ff00-4c5f-8b54-ff49bfaa58f7',
-        subject: `Suport Prioritar Premium - ${profile?.full_name || user?.email}`,
-        from_name: 'IFAB Mentor',
-        Arbitru: profile?.full_name || 'Nespecificat',
-        Email_Arbitru: user?.email,
-        Intrebare: textToSend,
-        html: styledHtml
-      })
-    }).catch(() => {});
 
     alert('Întrebarea ta prioritară a fost trimisă către mentor! Vei primi răspuns în cel mai scurt timp.');
   }
@@ -2587,6 +2714,26 @@ export default function App() {
           )
         );
       }
+    }
+    const targetUser = allUsers.find(u => u.id === targetUserId);
+    if (targetUser?.email) {
+      await dispatchBrandedEmail({
+        toEmail: targetUser.email,
+        userName: targetUser.full_name || 'Arbitru',
+        subject: 'Răspuns de la Mentorul IFAB — Suport Prioritar',
+        emailPayload: {
+          badgeBg: '#16a34a',
+          badgeIcon: '✓',
+          heading: 'Ai Primit Răspuns de la Mentor!',
+          paragraph1: 'Mentorul IFAB a răspuns întrebării tale din secțiunea de Suport Prioritar.',
+          paragraph2: text.trim(),
+          calloutIcon: '🛡️',
+          calloutText: 'Poți consulta istoricul conversației direct în contul tău de pe platformă.',
+          ctaText: 'Vezi răspunsul în cont →',
+          ctaUrl: `${SITE_ORIGIN}/#subs`,
+          secondaryNote: 'Împreună pentru performanță!'
+        }
+      });
     }
     alert('Răspunsul privat a fost trimis și va fi vizibil doar pentru acest membru (timp de 4 zile)!');
   }
@@ -2698,47 +2845,101 @@ export default function App() {
     if (activeModule?.id === moduleId) setActiveModule(null);
   }
 
+  function applyAdminEmailPreset(presetKey) {
+    const chosen = ADMIN_EMAIL_PRESETS[presetKey] || ADMIN_EMAIL_PRESETS.stire;
+    setAdminEmailType(chosen.key);
+    setAdminEmailForm({ ...chosen });
+    setAdminEmailFeedback('');
+  }
+
+  function toggleRecipientSelection(userId) {
+    setSelectedRecipientIds(prev =>
+      prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
+    );
+  }
+
+  async function handleSendAdminCustomEmail(e) {
+    e.preventDefault();
+    setAdminEmailFeedback('');
+    const recipients = adminRecipientMode === 'all'
+      ? allUsers.filter(u => u.email)
+      : allUsers.filter(u => selectedRecipientIds.includes(u.id) && u.email);
+
+    if (recipients.length === 0) {
+      setAdminEmailFeedback('Selectează cel puțin un utilizator sau alege „Toți utilizatorii”.');
+      return;
+    }
+
+    setSendingAdminEmail(true);
+    try {
+      for (const r of recipients) {
+        await dispatchBrandedEmail({
+          toEmail: r.email,
+          userName: r.full_name || r.email.split('@')[0],
+          subject: adminEmailForm.subject,
+          emailPayload: adminEmailForm
+        });
+      }
+      setAdminEmailFeedback(`Emailul (${adminEmailForm.label || adminEmailType}) a fost trimis către ${recipients.length} utilizator(i)!`);
+    } catch {
+      setAdminEmailFeedback('A apărut o eroare la trimiterea emailurilor.');
+    } finally {
+      setSendingAdminEmail(false);
+    }
+  }
+
   async function requestPlan(planName) {
     if (!user) return;
     await supabase.from('profiles').update({ requested_plan: planName }).eq('id', user.id);
     setProfile({ ...profile, requested_plan: planName });
 
-    const styledHtml = buildStyledEmailHtml({
-      kind: 'subscription',
-      recipientName: profile?.full_name || user?.email || 'Arbitru',
-      details: [
-        { label: 'Arbitru', value: profile?.full_name || 'Nespecificat' },
-        { label: 'Email', value: user?.email || '' },
-        { label: 'Abonament cerut', value: planName }
-      ],
-      bodyParagraphs: [
-        `A fost înregistrată solicitarea de activare pentru planul ${planName}.`
-      ]
+    await dispatchBrandedEmail({
+      toEmail: 'gsebastianbefit@gmail.com',
+      userName: 'Administrator',
+      subject: `Cerere Abonament ${planName} - ${profile?.full_name || user?.email}`,
+      emailPayload: {
+        badgeBg: '#eab308',
+        badgeIcon: '★',
+        heading: `Cerere Activare Plan ${planName}`,
+        paragraph1: `Utilizatorul ${profile?.full_name || user?.email} (${user?.email}) a solicitat planul ${planName}.`,
+        paragraph2: 'Intră în panoul Admin pentru a aproba și seta perioada de valabilitate.',
+        calloutIcon: '🛡️',
+        calloutText: `Plan solicitat: ${planName}`,
+        ctaText: 'Deschide Panoul Admin →',
+        ctaUrl: `${SITE_ORIGIN}/#admin`,
+        secondaryNote: 'IFAB Mentor — Notificare Sistem'
+      }
     });
 
-    fetch('https://api.web3forms.com/submit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify({
-        access_key: '15fb2e80-ff00-4c5f-8b54-ff49bfaa58f7',
-        subject: `Cerere Abonament ${planName} - ${profile?.full_name || user?.email}`,
-        from_name: 'IFAB Mentor',
-        Arbitru: profile?.full_name || 'Nespecificat',
-        Email_Arbitru: user?.email,
-        Abonament_Solicitat: planName,
-        html: styledHtml
-      })
-    }).catch(() => {});
+    await dispatchBrandedEmail({
+      toEmail: user.email,
+      userName: profile?.full_name || 'Arbitru',
+      subject: `Cerere Abonament ${planName} Înregistrată — IFAB Mentor`,
+      emailPayload: {
+        badgeBg: '#eab308',
+        badgeIcon: '★',
+        heading: `Cererea ta pentru ${planName} a fost trimisă!`,
+        paragraph1: `Am înregistrat solicitarea ta pentru abonamentul ${planName} pe platforma IFAB Mentor.`,
+        paragraph2: 'Vei primi acces imediat ce cererea este confirmată de administrator.',
+        calloutIcon: '🛡️',
+        calloutText: 'Poți verifica statusul cererii oricând în secțiunea Abonamente.',
+        ctaText: 'Vezi Abonamentele →',
+        ctaUrl: `${SITE_ORIGIN}/#subs`,
+        secondaryNote: 'Mulțumim că faci parte din comunitatea IFAB Mentor!'
+      }
+    });
 
     alert(`Cererea pentru planul ${planName} a fost trimisă! Administratorul a fost notificat pe email.`);
   }
 
   async function adminApprovePlan(targetUserId, planName) {
     let expiresAt = null;
+    let daysCount = null;
     if (planName !== 'Basic') {
       const inputDays = window.prompt(`Pentru câte zile activezi planul ${planName}?`, '30');
       if (inputDays === null) return;
       const days = Math.max(1, parseInt(inputDays, 10) || 30);
+      daysCount = days;
       expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     }
     await supabase.from('profiles').update({
@@ -2748,6 +2949,27 @@ export default function App() {
     }).eq('id', targetUserId);
     setAllUsers(allUsers.map(u => u.id === targetUserId ? { ...u, subscription_plan: planName, requested_plan: null, plan_expires_at: expiresAt } : u));
     if (targetUserId === user?.id) setProfile({ ...profile, subscription_plan: planName, requested_plan: null, plan_expires_at: expiresAt });
+
+    const approvedUser = allUsers.find(u => u.id === targetUserId);
+    if (approvedUser?.email) {
+      await dispatchBrandedEmail({
+        toEmail: approvedUser.email,
+        userName: approvedUser.full_name || 'Arbitru',
+        subject: `Abonament ${planName} Activat — IFAB Mentor`,
+        emailPayload: {
+          badgeBg: '#16a34a',
+          badgeIcon: '✓',
+          heading: `Abonamentul ${planName} Este Activ!`,
+          paragraph1: `Contul tău pe platforma IFAB Mentor are acum activ planul ${planName}${daysCount ? ` pentru ${daysCount} zile` : ''}.`,
+          paragraph2: 'Poți accesa funcționalitățile incluse în planul tău și continua pregătirea.',
+          calloutIcon: '🛡️',
+          calloutText: `Plan activ: ${planName}${daysCount ? ` • Valabilitate: ${daysCount} zile` : ''}.`,
+          ctaText: 'Accesează platforma →',
+          ctaUrl: SITE_ORIGIN,
+          secondaryNote: 'Mulțumim că faci parte din comunitatea IFAB Mentor!'
+        }
+      });
+    }
     alert(`Planul ${planName} a fost activat și salvat în baza de date!`);
   }
 
@@ -2778,6 +3000,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
         <form onSubmit={handleUpdatePassword} className="w-full max-w-md bg-white p-6 rounded-2xl border border-slate-200 space-y-4 shadow-xl">
+          <div className="flex justify-center"><Logo /></div>
           <h2 className="font-black text-xl text-slate-900">Setează noua parolă</h2>
           <p className="text-xs text-slate-500">Introdu noua parolă pentru contul tău IFAB Mentor (minim 6 caractere).</p>
           <input
@@ -2857,6 +3080,10 @@ export default function App() {
 
   const draftSlots = buildTwentyQuestionSlots(draftTest.questions, questions);
   const currentDraftQ = draftSlots[activeDraftQuestionIdx] || draftSlots[0];
+  const previewEmailHtml = buildBrandEmailHtml({
+    ...adminEmailForm,
+    userName: profile?.full_name || 'Sebastian'
+  });
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -4090,6 +4317,7 @@ export default function App() {
               </div>
             </div>
 
+            {/* Gestiune Teste de 20 Întrebări (Creare, Editare, Ștergere, Varianta Corectă, Salvare Automată & Acces Abonamente) */}
             <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
@@ -4114,6 +4342,7 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Lista testelor de 20 de întrebări existente */}
               <div className="space-y-2">
                 <div className="text-xs font-bold text-slate-500 uppercase">
                   Teste de 20 de întrebări configurate ({customTests.length}):
@@ -4160,6 +4389,7 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Editorul testului selectat (20 întrebări + varianta corectă + abonament + salvare automată) */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
                 <div className="grid sm:grid-cols-4 gap-2.5">
                   <div>
@@ -4320,18 +4550,18 @@ export default function App() {
                         onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { correct_index: Number(e.target.value) })}
                         className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
                       >
-                        <option value={0}>Varianta 0</option>
-                        <option value={1}>Varianta 1</option>
-                        <option value={2}>Varianta 2</option>
-                        <option value={3}>Varianta 3</option>
+                        <option value={0}>Varianta 0 (Prima)</option>
+                        <option value={1}>Varianta 1 (A doua)</option>
+                        <option value={2}>Varianta 2 (A treia)</option>
+                        <option value={3}>Varianta 3 (A patra)</option>
                       </select>
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Explicație regulamentară</label>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Explicație Regulamentară</label>
                       <input
                         value={currentDraftQ.explanation}
                         onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { explanation: e.target.value })}
-                        placeholder="Explicația conform Legilor Jocului IFAB..."
+                        placeholder="Explicația răspunsului corect conform IFAB..."
                         className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                       />
                     </div>
@@ -4341,96 +4571,387 @@ export default function App() {
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
-              <h3 className="font-bold">Gestiune Module (Adaugă, Editează, Șterge)</h3>
-              <form onSubmit={addModuleAdmin} className="space-y-2.5">
+              <h3 className="font-bold">5. Mesaje Suport Prioritar (vizibile doar 4 zile)</h3>
+              {messages.filter(m => m.channel === 'support').length === 0 ? (
+                <p className="text-xs text-slate-500">Nu există întrebări de suport prioritar în ultimele 4 zile.</p>
+              ) : (
+                <div className="space-y-3">
+                  {messages.filter(m => m.channel === 'support').map((m, idx) => (
+                    <div key={getMessageKey(m) || idx} className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200 space-y-2 text-xs">
+                      <div className="flex justify-between items-center">
+                        <span className="font-bold text-slate-900">{m.sender_name}</span>
+                        <span className="text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
+                      </div>
+                      <p className="text-slate-800">{m.content}</p>
+                      <div className="flex gap-2 pt-1">
+                        <input
+                          placeholder="Scrie răspunsul privat pentru acest membru..."
+                          value={replyTexts[idx] || ''}
+                          onChange={e => setReplyTexts({ ...replyTexts, [idx]: e.target.value })}
+                          className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => replyPrioritySupport(m.user_id, idx)}
+                          className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs"
+                        >
+                          Trimite Răspuns
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 6. Trimitere Emailuri Personalizate cu Șablon Prestabilit Editabil (Știre, Important, Abonament, Lecție) */}
+            <form onSubmit={handleSendAdminCustomEmail} className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <Mail className="w-5 h-5 text-amber-600" />
+                  <div>
+                    <h3 className="font-black text-base text-slate-900">
+                      6. Trimite Emailuri Personalizate — Șablon Prestabilit Editabil
+                    </h3>
+                    <p className="text-xs text-slate-600">
+                      Alege tipul (Știre, Important, Abonament, Lecție), editează orice câmp și trimite către un utilizator, mai mulți sau toți odată.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAdminEmailPreview(prev => !prev)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs flex items-center gap-1.5"
+                >
+                  <Eye className="w-3.5 h-3.5" /> {showAdminEmailPreview ? 'Ascunde Previzualizarea' : 'Arată Previzualizarea'}
+                </button>
+              </div>
+
+              {adminEmailFeedback && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold">
+                  {adminEmailFeedback}
+                </div>
+              )}
+
+              {/* Selector șablon prestabilit */}
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-600 uppercase">Alege șablonul prestabilit (editabil):</div>
+                <div className="flex flex-wrap gap-2">
+                  {Object.values(ADMIN_EMAIL_PRESETS).map(preset => (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      onClick={() => applyAdminEmailPreset(preset.key)}
+                      className={`px-4 py-2 rounded-xl text-xs font-black transition ${
+                        adminEmailType === preset.key
+                          ? 'bg-[#F5B800] text-slate-950 shadow-xs'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {preset.badgeIcon} {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Selector destinatari: un utilizator / mai mulți / toți */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAdminRecipientMode('selected')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                        adminRecipientMode === 'selected' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300 text-slate-700'
+                      }`}
+                    >
+                      Utilizator(i) selectat(ți) ({selectedRecipientIds.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdminRecipientMode('all')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                        adminRecipientMode === 'all' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300 text-slate-700'
+                      }`}
+                    >
+                      Toți utilizatorii odată ({allUsers.length})
+                    </button>
+                  </div>
+
+                  {adminRecipientMode === 'selected' && (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRecipientIds(allUsers.map(u => u.id))}
+                        className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-950 font-bold text-[11px]"
+                      >
+                        Selectează toți
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRecipientIds([])}
+                        className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-800 font-bold text-[11px]"
+                      >
+                        Deselectează
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {adminRecipientMode === 'selected' ? (
+                  <div className="max-h-44 overflow-y-auto grid sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
+                    {allUsers.map(u => {
+                      const checked = selectedRecipientIds.includes(u.id);
+                      return (
+                        <label
+                          key={u.id}
+                          className={`p-2.5 rounded-xl border text-xs flex items-center gap-2 cursor-pointer transition ${
+                            checked ? 'bg-amber-50 border-[#F5B800] font-bold' : 'bg-white border-slate-200'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleRecipientSelection(u.id)}
+                            className="rounded border-slate-300"
+                          />
+                          <span className="truncate">{u.full_name || u.email} ({u.email})</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-600 font-semibold">
+                    Emailul va fi trimis către toți cei {allUsers.length} utilizatori înregistrați.
+                  </p>
+                )}
+              </div>
+
+              {/* Câmpuri editabile ale emailului */}
+              <div className="grid sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Subiect Email</label>
+                  <input
+                    required
+                    value={adminEmailForm.subject}
+                    onChange={e => setAdminEmailForm(prev => ({ ...prev, subject: e.target.value }))}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Titlu Principal (Heading)</label>
+                  <input
+                    required
+                    value={adminEmailForm.heading}
+                    onChange={e => setAdminEmailForm(prev => ({ ...prev, heading: e.target.value }))}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Icon Badge</label>
+                    <input
+                      value={adminEmailForm.badgeIcon}
+                      onChange={e => setAdminEmailForm(prev => ({ ...prev, badgeIcon: e.target.value }))}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 text-xs text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Culoare Badge</label>
+                    <input
+                      type="color"
+                      value={adminEmailForm.badgeBg}
+                      onChange={e => setAdminEmailForm(prev => ({ ...prev, badgeBg: e.target.value }))}
+                      className="w-full h-[38px] p-1 rounded-xl border border-slate-300 bg-white cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Icon Casetă</label>
+                    <input
+                      value={adminEmailForm.calloutIcon}
+                      onChange={e => setAdminEmailForm(prev => ({ ...prev, calloutIcon: e.target.value }))}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 text-xs text-center"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Paragraf 1</label>
+                  <textarea
+                    rows={2}
+                    required
+                    value={adminEmailForm.paragraph1}
+                    onChange={e => setAdminEmailForm(prev => ({ ...prev, paragraph1: e.target.value }))}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Paragraf 2</label>
+                  <textarea
+                    rows={2}
+                    value={adminEmailForm.paragraph2}
+                    onChange={e => setAdminEmailForm(prev => ({ ...prev, paragraph2: e.target.value }))}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Text Casetă Evidențiată (Galben-Pal)</label>
+                  <input
+                    value={adminEmailForm.calloutText}
+                    onChange={e => setAdminEmailForm(prev => ({ ...prev, calloutText: e.target.value }))}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Text Buton</label>
+                  <input
+                    value={adminEmailForm.ctaText}
+                    onChange={e => setAdminEmailForm(prev => ({ ...prev, ctaText: e.target.value }))}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Link Buton (URL)</label>
+                  <input
+                    value={adminEmailForm.ctaUrl}
+                    onChange={e => setAdminEmailForm(prev => ({ ...prev, ctaUrl: e.target.value }))}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Notă Finală (înainte de semnătură)</label>
+                <input
+                  value={adminEmailForm.secondaryNote}
+                  onChange={e => setAdminEmailForm(prev => ({ ...prev, secondaryNote: e.target.value }))}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+
+              {showAdminEmailPreview && (
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <div className="text-xs font-bold text-slate-600 uppercase">Previzualizare Email (stil identic cu modelul & logoul site-ului):</div>
+                  <div className="rounded-2xl border border-slate-300 overflow-hidden bg-[#eef1f5]">
+                    <iframe
+                      title="Previzualizare Email IFAB Mentor"
+                      srcDoc={previewEmailHtml}
+                      className="w-full h-[640px] border-0"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={sendingAdminEmail}
+                  className="px-6 py-3 rounded-xl bg-[#F5B800] hover:bg-amber-500 disabled:opacity-60 text-slate-950 font-black text-xs flex items-center gap-2"
+                >
+                  <Send className="w-4 h-4" />
+                  {sendingAdminEmail ? 'Se trimite...' : 'Trimite Emailul'}
+                </button>
+              </div>
+            </form>
+
+            <form onSubmit={addModuleAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+              <h3 className="font-bold">Adaugă Modul Nou în Secțiunea „Modul”</h3>
+              <div className="grid sm:grid-cols-4 gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  placeholder="Ordine (ex. 1)"
+                  value={newModule.order_index}
+                  onChange={e => setNewModule({ ...newModule, order_index: e.target.value })}
+                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+                <input
+                  required
+                  placeholder="Titlu modul (ex. Modulul 1 – Legea 11 Ofsaid)"
+                  value={newModule.title}
+                  onChange={e => setNewModule({ ...newModule, title: e.target.value })}
+                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+              <textarea
+                required
+                rows={4}
+                placeholder="Conținutul modulului..."
+                value={newModule.content}
+                onChange={e => setNewModule({ ...newModule, content: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs">
+                Salvează Modulul
+              </button>
+            </form>
+
+            {editingModule && (
+              <form onSubmit={saveEditedModule} className="bg-amber-50 p-5 rounded-2xl border border-amber-300 space-y-3">
+                <h3 className="font-bold text-sm text-amber-950">Editează Modulul: {editingModule.title}</h3>
                 <div className="grid sm:grid-cols-4 gap-2">
                   <input
                     type="number"
                     min={1}
                     required
-                    placeholder="Nr. Modul"
-                    value={newModule.order_index}
-                    onChange={e => setNewModule({ ...newModule, order_index: e.target.value })}
-                    className="p-2.5 rounded-xl border border-slate-300 text-xs"
+                    value={editingModule.order_index}
+                    onChange={e => setEditingModule({ ...editingModule, order_index: e.target.value })}
+                    className="px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
                   />
                   <input
                     required
-                    placeholder="Titlu modul (ex. Poziționarea arbitrului în careu)"
-                    value={newModule.title}
-                    onChange={e => setNewModule({ ...newModule, title: e.target.value })}
-                    className="sm:col-span-3 p-2.5 rounded-xl border border-slate-300 text-xs"
+                    value={editingModule.title}
+                    onChange={e => setEditingModule({ ...editingModule, title: e.target.value })}
+                    className="sm:col-span-3 px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
                   />
                 </div>
                 <textarea
                   required
-                  rows={5}
-                  placeholder="Scrie paragrafele modulului aici (apasă Enter pentru fiecare paragraf nou)..."
-                  value={newModule.content}
-                  onChange={e => setNewModule({ ...newModule, content: e.target.value })}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                  rows={4}
+                  value={editingModule.content}
+                  onChange={e => setEditingModule({ ...editingModule, content: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
                 />
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs text-slate-950">
-                  Adaugă Modul Nou
-                </button>
+                <div className="flex gap-2">
+                  <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">
+                    Salvează Modificările
+                  </button>
+                  <button type="button" onClick={() => setEditingModule(null)} className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">
+                    Anulează
+                  </button>
+                </div>
               </form>
+            )}
 
-              {editingModule && (
-                <form onSubmit={saveEditedModule} className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5">
-                  <div className="font-bold text-xs text-amber-950">Editează Modulul {editingModule.order_index}:</div>
-                  <div className="grid sm:grid-cols-4 gap-2">
-                    <input
-                      type="number"
-                      min={1}
-                      required
-                      value={editingModule.order_index}
-                      onChange={e => setEditingModule({ ...editingModule, order_index: e.target.value })}
-                      className="p-2 rounded-lg border border-amber-300 bg-white text-xs"
-                    />
-                    <input
-                      required
-                      value={editingModule.title}
-                      onChange={e => setEditingModule({ ...editingModule, title: e.target.value })}
-                      className="sm:col-span-3 p-2 rounded-lg border border-amber-300 bg-white text-xs"
-                    />
-                  </div>
-                  <textarea
-                    required
-                    rows={6}
-                    value={editingModule.content}
-                    onChange={e => setEditingModule({ ...editingModule, content: e.target.value })}
-                    className="w-full p-2 rounded-lg border border-amber-300 bg-white text-xs"
-                  />
-                  <div className="flex gap-2">
-                    <button type="submit" className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs">
-                      Salvează modificările
-                    </button>
-                    <button type="button" onClick={() => setEditingModule(null)} className="px-3.5 py-1.5 rounded-lg bg-slate-200 text-slate-800 font-bold text-xs">
-                      Anulează
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {modulesList.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <div className="text-xs font-bold text-slate-500 uppercase">Module existente ({modulesList.length}):</div>
-                  {modulesList.map(mod => (
-                    <div key={mod.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+              <h3 className="font-bold">Gestiune Module Existente ({modulesList.length})</h3>
+              {modulesList.length === 0 ? (
+                <p className="text-xs text-slate-500">Nu există module adăugate încă în baza de date.</p>
+              ) : (
+                <div className="space-y-2">
+                  {modulesList.map(m => (
+                    <div key={m.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs">
                       <div>
-                        <span className="font-bold text-amber-700">Modulul {mod.order_index}: </span>
-                        <span className="font-semibold text-slate-900">{mod.title}</span>
+                        <span className="font-bold text-amber-700">#{m.order_index} • </span>
+                        <span className="font-semibold text-slate-900">{m.title}</span>
                       </div>
                       <div className="flex gap-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => setEditingModule(mod)}
+                          onClick={() => setEditingModule(m)}
                           className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold"
                         >
                           Editează
                         </button>
                         <button
                           type="button"
-                          onClick={() => deleteModuleAdmin(mod.id)}
+                          onClick={() => deleteModuleAdmin(m.id)}
                           className="px-2.5 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold"
                         >
                           Șterge
@@ -4441,62 +4962,13 @@ export default function App() {
                 </div>
               )}
             </div>
-
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-bold">5. Mesaje Suport Prioritar (Membri Premium)</h3>
-                <span className="text-[11px] text-slate-500">Se șterg automat după 4 zile</span>
-              </div>
-              {messages.filter(m => m.channel === 'support').length === 0 ? (
-                <p className="text-xs text-slate-500">Nicio întrebare nouă de la membrii Premium.</p>
-              ) : (
-                <div className="space-y-3">
-                  {messages.filter(m => m.channel === 'support').map((m, i) => {
-                    const repliesForUser = messages.filter(r => r.channel === 'support-reply-' + m.user_id);
-                    return (
-                      <div key={getMessageKey(m) || i} className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs space-y-2.5">
-                        <div className="flex justify-between items-center">
-                          <span className="font-bold text-slate-900">{m.sender_name}</span>
-                          <span className="text-[11px] text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
-                        </div>
-                        <p className="text-slate-800 whitespace-pre-line">{m.content}</p>
-
-                        {repliesForUser.length > 0 && (
-                          <div className="pl-3 border-l-2 border-emerald-500 space-y-1">
-                            {repliesForUser.map((r, rIdx) => (
-                              <div key={getMessageKey(r) || rIdx} className="text-[11px] text-emerald-900 bg-emerald-50 p-2 rounded-lg">
-                                <strong>Răspuns trimis:</strong> {r.content}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {m.user_id && (
-                          <div className="flex gap-2 pt-1">
-                            <input
-                              placeholder="Scrie răspuns privat doar pentru acest membru..."
-                              value={replyTexts[i] || ''}
-                              onChange={e => setReplyTexts({ ...replyTexts, [i]: e.target.value })}
-                              className="flex-1 px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => replyPrioritySupport(m.user_id, i)}
-                              className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs"
-                            >
-                              Răspunde privat
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
           </div>
         )}
       </main>
+
+      <footer className="bg-slate-900 text-slate-400 text-xs py-4 px-4 text-center border-t border-slate-800">
+        IFAB Mentor • Platformă Educațională pentru Arbitrii de Fotbal • Conform Legilor Jocului IFAB
+      </footer>
     </div>
   );
 }
