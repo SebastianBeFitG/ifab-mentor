@@ -297,10 +297,10 @@ export default function App() {
       user_id: user?.id,
       sender_name: profile?.full_name || user?.email || 'Arbitru',
       channel: chatChannel,
-      content: chatText,
+      content: chatText.trim(),
       created_at: new Date().toISOString()
     };
-    
+    setChatText('');
     if (user) await supabase.from('messages').insert(msg);
   }
     async function sendPrioritySupport(e) {
