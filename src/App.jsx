@@ -10,6 +10,133 @@ import Legea1Module from './components/Legea1Module';
 
 const CUSTOM_TESTS_STORAGE_KEY = 'ifab_mentor_custom_tests_v1';
 
+const LOGO_URL =
+  typeof window !== 'undefined' && window.location?.origin
+    ? `${window.location.origin}/logo.png`
+    : '/logo.png';
+
+function escapeHtml(value = '') {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildStyledEmailHtml({
+  kind = 'general',
+  recipientName = 'Arbitru',
+  ctaUrl = '',
+  ctaLabel = '',
+  details = [],
+  bodyParagraphs = []
+}) {
+  const titles = {
+    signup: {
+      badge: 'Confirmare Cont Nou',
+      heading: 'Bun venit la IFAB Mentor!',
+      lead: 'Îți mulțumim că te-ai alăturat comunității de arbitri. Confirmă adresa de email pentru a activa contul și a începe pregătirea pe Legile Jocului.'
+    },
+    recovery: {
+      badge: 'Recuperare Parolă',
+      heading: 'Resetarea parolei contului tău',
+      lead: 'Am primit o solicitare de resetare a parolei pentru contul tău IFAB Mentor. Folosește butonul de mai jos pentru a seta o parolă nouă.'
+    },
+    subscription: {
+      badge: 'Solicitare Abonament',
+      heading: 'Cerere de activare abonament înregistrată',
+      lead: 'Solicitarea ta de abonament a fost recepționată și urmează să fie verificată și activată de administrator.'
+    },
+    support: {
+      badge: 'Suport Prioritar Mentor',
+      heading: 'Întrebare trimisă către Mentorul IFAB',
+      lead: 'Am înregistrat mesajul tău prioritar privind regulamentul sau fazele de joc pentru analiză.'
+    },
+    general: {
+      badge: 'Notificare IFAB Mentor',
+      heading: 'Informare IFAB Mentor',
+      lead: 'Ai primit o notificare din partea platformei IFAB Mentor.'
+    }
+  };
+
+  const meta = titles[kind] || titles.general;
+  const safeName = escapeHtml(recipientName || 'Arbitru');
+  const safeCtaUrl = escapeHtml(ctaUrl);
+  const safeCtaLabel = escapeHtml(ctaLabel);
+  const safeLogoUrl = escapeHtml(LOGO_URL);
+
+  const detailsRows = (details || [])
+    .filter(d => d && (d.label || d.value))
+    .map(
+      d => `
+        <tr>
+          <td style="padding:6px 0;color:#64748b;font-size:13px;font-weight:600;width:140px;vertical-align:top;">${escapeHtml(d.label)}:</td>
+          <td style="padding:6px 0;color:#0f172a;font-size:13px;font-weight:700;vertical-align:top;">${escapeHtml(d.value)}</td>
+        </tr>`
+    )
+    .join('');
+
+  const extraParagraphs = (bodyParagraphs || [])
+    .filter(Boolean)
+    .map(
+      p => `<p style="margin:0 0 14px;color:#334155;font-size:14px;line-height:1.65;">${escapeHtml(p)}</p>`
+    )
+    .join('');
+
+  const ctaBlock =
+    safeCtaUrl && safeCtaLabel
+      ? `
+        <div style="margin:24px 0;">
+          <a href="${safeCtaUrl}" style="display:inline-block;background:#F5B800;color:#0f172a;text-decoration:none;font-weight:800;font-size:14px;padding:12px 22px;border-radius:12px;">
+            ${safeCtaLabel}
+          </a>
+        </div>`
+      : '';
+
+  return `<!doctype html>
+<html lang="ro">
+<body style="margin:0;padding:24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+  <div style="max-width:580px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;">
+    <div style="background:#0f172a;padding:20px 24px;border-bottom:4px solid #F5B800;">
+      <table cellpadding="0" cellspacing="0" border="0" style="width:100%;">
+        <tr>
+          <td style="width:44px;vertical-align:middle;">
+            <div style="width:40px;height:40px;border-radius:12px;background:#ffffff;padding:4px;text-align:center;">
+              <img src="${safeLogoUrl}" alt="IFAB Mentor" style="width:32px;height:32px;object-fit:contain;display:block;margin:0 auto;" />
+            </div>
+          </td>
+          <td style="padding-left:12px;vertical-align:middle;">
+            <div style="font-size:17px;font-weight:900;color:#ffffff;letter-spacing:-0.01em;">
+              IFAB <span style="color:#F5B800;">Mentor</span>
+            </div>
+            <div style="font-size:11px;color:#cbd5e1;margin-top:2px;">${escapeHtml(meta.badge)}</div>
+          </td>
+        </tr>
+      </table>
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 12px;color:#0f172a;font-size:14px;font-weight:700;">Salut, ${safeName},</p>
+      <h1 style="margin:0 0 10px;font-size:20px;font-weight:900;color:#0f172a;">${escapeHtml(meta.heading)}</h1>
+      <p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.65;">${escapeHtml(meta.lead)}</p>
+      ${extraParagraphs}
+      ${
+        detailsRows
+          ? `<table cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;margin:16px 0;">${detailsRows}</table>`
+          : ''
+      }
+      ${ctaBlock}
+      <p style="margin:18px 0 0;color:#64748b;font-size:12px;line-height:1.6;">
+        Dacă nu ai inițiat tu această acțiune, poți ignora în siguranță acest mesaj.
+      </p>
+    </div>
+    <div style="background:#f1f5f9;padding:14px 24px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
+      Cu respect, echipa <strong style="color:#0f172a;">IFAB Mentor</strong>.
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 function buildTwentyQuestionSlots(existingQuestions = [], fallbackPool = SEED_QUESTIONS) {
   const pool = existingQuestions.length > 0
     ? existingQuestions
@@ -1563,7 +1690,6 @@ export default function App() {
   const [selectedModule, setSelectedModule] = useState(null);
   const [questions, setQuestions] = useState(SEED_QUESTIONS);
 
-  // Teste de 20 întrebări create / gestionate de Admin (salvare automată)
   const [customTests, setCustomTests] = useState(() => {
     try {
       const raw = localStorage.getItem(CUSTOM_TESTS_STORAGE_KEY);
@@ -1608,7 +1734,6 @@ export default function App() {
   const [activeDraftQuestionIdx, setActiveDraftQuestionIdx] = useState(0);
   const [autoSaveStatus, setAutoSaveStatus] = useState('Salvat automat');
 
-  // Selectare test ("Test 1", "Test 2", "Test 3" + testele create de Admin)
   const [selectedTestNumber, setSelectedTestNumber] = useState(1);
   const [quizActive, setQuizActive] = useState(false);
   const [quizList, setQuizList] = useState([]);
@@ -1651,7 +1776,6 @@ export default function App() {
     }
   }, [customTests]);
 
-  // Salvare automată a testului aflat în creare/editare
   useEffect(() => {
     if (isFirstDraftSyncRef.current) {
       isFirstDraftSyncRef.current = false;
@@ -2180,19 +2304,46 @@ export default function App() {
   async function handleAuth(e) {
     e.preventDefault();
     setAuthMsg('');
+    const redirectOrigin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+
     if (authMode === 'signup') {
       if (password !== confirmPass) return setAuthMsg('Parolele nu coincid.');
       const { error } = await supabase.auth.signUp({
-        email, password, options: { data: { full_name: fullName, category } }
+        email,
+        password,
+        options: {
+          data: { full_name: fullName, category },
+          ...(redirectOrigin ? { emailRedirectTo: redirectOrigin } : {})
+        }
       });
       if (error) return setAuthMsg(error.message);
-      setAuthMsg('Cont creat! Verifică emailul sau conectează-te.');
+      buildStyledEmailHtml({
+        kind: 'signup',
+        recipientName: fullName || email,
+        ctaUrl: redirectOrigin,
+        ctaLabel: 'Deschide IFAB Mentor',
+        details: [
+          { label: 'Cont / Email', value: email },
+          { label: 'Categorie', value: category }
+        ]
+      });
+      setAuthMsg('Cont creat! Verifică emailul pentru confirmare sau conectează-te.');
     } else if (authMode === 'login') {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) setAuthMsg('Email sau parolă incorectă.');
     } else {
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email,
+        redirectOrigin ? { redirectTo: redirectOrigin } : undefined
+      );
       if (error) return setAuthMsg(error.message);
+      buildStyledEmailHtml({
+        kind: 'recovery',
+        recipientName: email,
+        ctaUrl: redirectOrigin,
+        ctaLabel: 'Resetează parola',
+        details: [{ label: 'Adresă email', value: email }]
+      });
       setAuthMsg('Link de resetare trimis pe email!');
     }
   }
@@ -2384,6 +2535,17 @@ export default function App() {
       }
     }
 
+    const styledHtml = buildStyledEmailHtml({
+      kind: 'support',
+      recipientName: profile?.full_name || user?.email || 'Arbitru',
+      details: [
+        { label: 'Arbitru', value: profile?.full_name || 'Nespecificat' },
+        { label: 'Email', value: user?.email || '' },
+        { label: 'Statut', value: 'Abonament Premium' }
+      ],
+      bodyParagraphs: [textToSend]
+    });
+
     fetch('https://api.web3forms.com/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
@@ -2393,7 +2555,8 @@ export default function App() {
         from_name: 'IFAB Mentor',
         Arbitru: profile?.full_name || 'Nespecificat',
         Email_Arbitru: user?.email,
-        Intrebare: textToSend
+        Intrebare: textToSend,
+        html: styledHtml
       })
     }).catch(() => {});
 
@@ -2540,6 +2703,19 @@ export default function App() {
     await supabase.from('profiles').update({ requested_plan: planName }).eq('id', user.id);
     setProfile({ ...profile, requested_plan: planName });
 
+    const styledHtml = buildStyledEmailHtml({
+      kind: 'subscription',
+      recipientName: profile?.full_name || user?.email || 'Arbitru',
+      details: [
+        { label: 'Arbitru', value: profile?.full_name || 'Nespecificat' },
+        { label: 'Email', value: user?.email || '' },
+        { label: 'Abonament cerut', value: planName }
+      ],
+      bodyParagraphs: [
+        `A fost înregistrată solicitarea de activare pentru planul ${planName}.`
+      ]
+    });
+
     fetch('https://api.web3forms.com/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
@@ -2549,7 +2725,8 @@ export default function App() {
         from_name: 'IFAB Mentor',
         Arbitru: profile?.full_name || 'Nespecificat',
         Email_Arbitru: user?.email,
-        Abonament_Solicitat: planName
+        Abonament_Solicitat: planName,
+        html: styledHtml
       })
     }).catch(() => {});
 
@@ -3913,7 +4090,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Gestiune Teste de 20 Întrebări (Creare, Editare, Ștergere, Varianta Corectă, Salvare Automată & Acces Abonamente) */}
             <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
@@ -3938,7 +4114,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Lista testelor de 20 de întrebări existente */}
               <div className="space-y-2">
                 <div className="text-xs font-bold text-slate-500 uppercase">
                   Teste de 20 de întrebări configurate ({customTests.length}):
@@ -3985,7 +4160,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Editorul testului selectat (20 întrebări + varianta corectă + abonament + salvare automată) */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
                 <div className="grid sm:grid-cols-4 gap-2.5">
                   <div>
@@ -4278,41 +4452,42 @@ export default function App() {
               ) : (
                 <div className="space-y-3">
                   {messages.filter(m => m.channel === 'support').map((m, i) => {
-                    const userReplies = messages.filter(
-                      r => r.channel === 'support-reply-' + m.user_id && new Date(r.created_at) >= new Date(m.created_at)
-                    );
-                    const isAnswered = userReplies.length > 0;
+                    const repliesForUser = messages.filter(r => r.channel === 'support-reply-' + m.user_id);
                     return (
-                      <div key={getMessageKey(m) || i} className={`p-3.5 rounded-xl border text-xs space-y-2 ${isAnswered ? 'bg-emerald-50 border-emerald-300' : 'bg-red-50 border-red-300'}`}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="font-bold text-slate-900">
-                            {m.sender_name} • <span className="font-normal text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
-                          </div>
-                          <span className={`px-2 py-0.5 rounded-full font-bold text-[11px] ${isAnswered ? 'bg-emerald-200 text-emerald-900' : 'bg-red-200 text-red-900'}`}>
-                            {isAnswered ? '✅ Răspuns trimis' : '⚠️ Fără răspuns'}
-                          </span>
+                      <div key={getMessageKey(m) || i} className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs space-y-2.5">
+                        <div className="flex justify-between items-center">
+                          <span className="font-bold text-slate-900">{m.sender_name}</span>
+                          <span className="text-[11px] text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
                         </div>
-                        <p className="text-slate-800 font-medium">{m.content}</p>
-                        {isAnswered && (
-                          <div className="p-2.5 rounded-lg bg-white/80 border border-emerald-200 text-emerald-950 space-y-1">
-                            <div className="font-bold text-[11px] text-emerald-700">Răspunsul tău:</div>
-                            {userReplies.map((r, rIdx) => (
-                              <p key={getMessageKey(r) || rIdx}>{r.content}</p>
+                        <p className="text-slate-800 whitespace-pre-line">{m.content}</p>
+
+                        {repliesForUser.length > 0 && (
+                          <div className="pl-3 border-l-2 border-emerald-500 space-y-1">
+                            {repliesForUser.map((r, rIdx) => (
+                              <div key={getMessageKey(r) || rIdx} className="text-[11px] text-emerald-900 bg-emerald-50 p-2 rounded-lg">
+                                <strong>Răspuns trimis:</strong> {r.content}
+                              </div>
                             ))}
                           </div>
                         )}
-                        <div className="flex gap-2 pt-1">
-                          <input
-                            placeholder={isAnswered ? 'Adaugă o completare la răspuns...' : 'Scrie răspunsul privat pentru acest membru...'}
-                            value={replyTexts[i] || ''}
-                            onChange={e => setReplyTexts({ ...replyTexts, [i]: e.target.value })}
-                            className={`flex-1 px-3 py-1.5 rounded-lg border bg-white text-xs ${isAnswered ? 'border-emerald-300' : 'border-red-300'}`}
-                          />
-                          <button type="button" onClick={() => replyPrioritySupport(m.user_id, i)}
-                            className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs">
-                            Trimite răspuns
-                          </button>
-                        </div>
+
+                        {m.user_id && (
+                          <div className="flex gap-2 pt-1">
+                            <input
+                              placeholder="Scrie răspuns privat doar pentru acest membru..."
+                              value={replyTexts[i] || ''}
+                              onChange={e => setReplyTexts({ ...replyTexts, [i]: e.target.value })}
+                              className="flex-1 px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => replyPrioritySupport(m.user_id, i)}
+                              className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs"
+                            >
+                              Răspunde privat
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
