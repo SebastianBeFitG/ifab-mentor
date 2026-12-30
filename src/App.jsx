@@ -2,11 +2,52 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   BookOpen, CheckCircle, Clock, Award, CreditCard, Shield, Users,
   MessageSquare, Calendar, LogOut, FileText, Send, RefreshCw, Trophy, Lock,
-  Sparkles, Play, RotateCcw, CheckCircle2, XCircle, Tv, Layers
+  Sparkles, Play, RotateCcw, CheckCircle2, XCircle, Tv, Layers, Plus, Trash2, Edit3
 } from 'lucide-react';
 import { supabase, PDF_BUCKET } from './supabase';
 import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './data';
 import Legea1Module from './components/Legea1Module';
+
+const CUSTOM_TESTS_STORAGE_KEY = 'ifab_mentor_custom_tests_v1';
+
+function buildTwentyQuestionSlots(existingQuestions = [], fallbackPool = SEED_QUESTIONS) {
+  const pool = existingQuestions.length > 0
+    ? existingQuestions
+    : (fallbackPool.length > 0 ? fallbackPool : SEED_QUESTIONS);
+
+  return Array.from({ length: 20 }, (_, idx) => {
+    const src = existingQuestions[idx] || pool[idx % pool.length] || {
+      law_number: 11,
+      question_text: `Întrebarea ${idx + 1} – Completează enunțul regulamentar`,
+      options: ['Varianta A', 'Varianta B', 'Varianta C', 'Varianta D'],
+      correct_index: 0,
+      explanation: 'Explicație regulamentară conform Legilor Jocului IFAB.'
+    };
+    const opts = Array.isArray(src.options) && src.options.length === 4
+      ? [...src.options]
+      : [src.o0 || 'Varianta A', src.o1 || 'Varianta B', src.o2 || 'Varianta C', src.o3 || 'Varianta D'];
+    const rawCorrect = Number(src.correct_index ?? 0);
+    const safeCorrect = [0, 1, 2, 3].includes(rawCorrect) ? rawCorrect : 0;
+
+    return {
+      id: src.id || `q-slot-${idx + 1}-${Date.now()}`,
+      law_number: Number(src.law_number) || 11,
+      question_text: src.question_text || '',
+      options: opts,
+      correct_index: safeCorrect,
+      explanation: src.explanation || ''
+    };
+  });
+}
+
+function canUserAccessTestPreset(preset, { isAdmin, subscriptionPlan, isPaid }) {
+  if (isAdmin) return true;
+  const plan = String(subscriptionPlan || 'Basic');
+  const requiredPlan = preset?.requiredPlan || (preset?.requiresPaid ? 'Standard' : 'Basic');
+  if (requiredPlan === 'Basic' && !preset?.requiresPaid) return true;
+  if (requiredPlan === 'Premium') return plan === 'Premium';
+  return isPaid || plan === 'Standard' || plan === 'Premium';
+}
 
 function Logo() {
   return (
@@ -1499,7 +1540,52 @@ export default function App() {
   const [selectedModule, setSelectedModule] = useState(null);
   const [questions, setQuestions] = useState(SEED_QUESTIONS);
 
-  // Selectare test ("Test 1", "Test 2", etc.)
+  // Teste de 20 întrebări create / gestionate de Admin (salvare automată)
+  const [customTests, setCustomTests] = useState(() => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_TESTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignoră erorile de parsare localStorage
+    }
+    return [
+      {
+        id: 'test-20-default-1',
+        testNumber: 101,
+        label: 'Test 101 (20 Întrebări)',
+        subtitle: 'Simulare completă 20 întrebări IFAB • Acces gratuit',
+        requiredPlan: 'Basic',
+        requiresPaid: false,
+        questions: buildTwentyQuestionSlots(SEED_QUESTIONS, SEED_QUESTIONS)
+      },
+      {
+        id: 'test-20-default-2',
+        testNumber: 102,
+        label: 'Test 102 (20 Întrebări)',
+        subtitle: 'Faze de joc & aplicare regulamentară • Standard / Premium',
+        requiredPlan: 'Standard',
+        requiresPaid: true,
+        questions: buildTwentyQuestionSlots(SEED_QUESTIONS.slice().reverse(), SEED_QUESTIONS)
+      }
+    ];
+  });
+
+  const [draftTest, setDraftTest] = useState(() => ({
+    id: `test-20-${Date.now()}`,
+    testNumber: 103,
+    label: 'Test Nou (20 Întrebări)',
+    subtitle: 'Set personalizat de 20 întrebări IFAB',
+    requiredPlan: 'Standard',
+    questions: buildTwentyQuestionSlots([], SEED_QUESTIONS)
+  }));
+  const [editingTestId, setEditingTestId] = useState(null);
+  const [activeDraftQuestionIdx, setActiveDraftQuestionIdx] = useState(0);
+  const [autoSaveStatus, setAutoSaveStatus] = useState('Salvat automat');
+
+  // Selectare test ("Test 1", "Test 2", "Test 3" + testele create de Admin)
   const [selectedTestNumber, setSelectedTestNumber] = useState(1);
   const [quizActive, setQuizActive] = useState(false);
   const [quizList, setQuizList] = useState([]);
@@ -1524,6 +1610,7 @@ export default function App() {
   const messagesEndRef = useRef(null);
   const tabRef = useRef(tab);
   const userIdRef = useRef(null);
+  const isFirstDraftSyncRef = useRef(true);
 
   useEffect(() => {
     tabRef.current = tab;
@@ -1532,6 +1619,45 @@ export default function App() {
   useEffect(() => {
     userIdRef.current = user?.id || null;
   }, [user]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_TESTS_STORAGE_KEY, JSON.stringify(customTests));
+    } catch {
+      // ignoră erorile de scriere localStorage
+    }
+  }, [customTests]);
+
+  // Salvare automată a testului aflat în creare/editare
+  useEffect(() => {
+    if (isFirstDraftSyncRef.current) {
+      isFirstDraftSyncRef.current = false;
+      return;
+    }
+    const normalizedDraft = {
+      ...draftTest,
+      testNumber: Number(draftTest.testNumber) || 100,
+      label: draftTest.label?.trim() || `Test ${draftTest.testNumber || 100} (20 Întrebări)`,
+      subtitle: draftTest.subtitle || 'Set de 20 întrebări IFAB',
+      requiredPlan: draftTest.requiredPlan || 'Standard',
+      requiresPaid: (draftTest.requiredPlan || 'Standard') !== 'Basic',
+      questions: buildTwentyQuestionSlots(draftTest.questions, questions)
+    };
+
+    setCustomTests(prev => {
+      const existsIdx = prev.findIndex(t => t.id === normalizedDraft.id);
+      if (existsIdx >= 0) {
+        const copy = [...prev];
+        copy[existsIdx] = normalizedDraft;
+        return copy;
+      }
+      if (editingTestId === normalizedDraft.id) {
+        return [...prev, normalizedDraft];
+      }
+      return prev;
+    });
+    setAutoSaveStatus(`Salvat automat la ${new Date().toLocaleTimeString('ro-RO')}`);
+  }, [draftTest, editingTestId]);
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -1732,11 +1858,138 @@ export default function App() {
     ? Math.max(0, Math.min(100, Math.round(((totalXp - prevThreshold) / Math.max(nextAward.xpRequired - prevThreshold, 1)) * 100)))
     : 100;
 
-  const testPresets = [
-    { id: 1, label: 'Test 1', subtitle: 'Simulare completă 20 întrebări IFAB', requiresPaid: false },
-    { id: 2, label: 'Test 2', subtitle: 'Faze de joc & aplicare regulamentară', requiresPaid: true },
-    { id: 3, label: 'Test 3', subtitle: 'Evaluare avansată promovare lot', requiresPaid: true }
-  ];
+  const testPresets = useMemo(() => {
+    const basePresets = [
+      { id: 1, label: 'Test 1', subtitle: 'Simulare completă 20 întrebări IFAB', requiredPlan: 'Basic', requiresPaid: false },
+      { id: 2, label: 'Test 2', subtitle: 'Faze de joc & aplicare regulamentară', requiredPlan: 'Standard', requiresPaid: true },
+      { id: 3, label: 'Test 3', subtitle: 'Evaluare avansată promovare lot', requiredPlan: 'Premium', requiresPaid: true }
+    ];
+
+    const extraPresets = customTests.map((ct, idx) => {
+      const reqPlan = ct.requiredPlan || (ct.requiresPaid ? 'Standard' : 'Basic');
+      const planBadgeText = reqPlan === 'Basic' ? 'Acces gratuit' : reqPlan === 'Premium' ? 'Doar Premium' : 'Standard / Premium';
+      return {
+        id: Number(ct.testNumber) || (100 + idx),
+        customTestId: ct.id,
+        label: ct.label || `Test ${ct.testNumber || (100 + idx)}`,
+        subtitle: `${ct.subtitle || 'Test de 20 întrebări IFAB'} • ${planBadgeText}`,
+        requiredPlan: reqPlan,
+        requiresPaid: reqPlan !== 'Basic',
+        customQuestions: buildTwentyQuestionSlots(ct.questions, questions)
+      };
+    });
+
+    return [...basePresets, ...extraPresets];
+  }, [customTests, questions]);
+
+  async function persistCustomTestsToSupabase(nextList) {
+    if (!user || !supabase?.from) return;
+    try {
+      for (const item of nextList) {
+        await supabase.from('custom_tests').upsert({
+          id: item.id,
+          test_number: Number(item.testNumber),
+          label: item.label,
+          subtitle: item.subtitle,
+          required_plan: item.requiredPlan || 'Standard',
+          questions: buildTwentyQuestionSlots(item.questions, questions),
+          updated_at: new Date().toISOString()
+        });
+      }
+    } catch {
+      // fallback pe localStorage dacă tabelul nu există în schema Supabase
+    }
+  }
+
+  function createNewTwentyQuestionTest() {
+    const maxNum = testPresets.reduce((m, t) => Math.max(m, Number(t.id) || 0), 100);
+    const nextNum = maxNum + 1;
+    const newId = `test-20-${Date.now()}`;
+    const fresh = {
+      id: newId,
+      testNumber: nextNum,
+      label: `Test ${nextNum} (20 Întrebări)`,
+      subtitle: 'Set nou de 20 întrebări IFAB',
+      requiredPlan: 'Standard',
+      requiresPaid: true,
+      questions: buildTwentyQuestionSlots([], questions)
+    };
+    setEditingTestId(newId);
+    setDraftTest(fresh);
+    setActiveDraftQuestionIdx(0);
+    setCustomTests(prev => {
+      const next = [...prev, fresh];
+      persistCustomTestsToSupabase(next);
+      return next;
+    });
+    setAutoSaveStatus('Test nou creat și salvat automat');
+  }
+
+  function startEditingTest(testItem) {
+    const normalized = {
+      ...testItem,
+      requiredPlan: testItem.requiredPlan || (testItem.requiresPaid ? 'Standard' : 'Basic'),
+      questions: buildTwentyQuestionSlots(testItem.questions, questions)
+    };
+    setEditingTestId(normalized.id);
+    setDraftTest(normalized);
+    setActiveDraftQuestionIdx(0);
+    setAutoSaveStatus(`În editare: ${normalized.label}`);
+  }
+
+  function updateDraftQuestion(qIdx, updater) {
+    setDraftTest(prev => {
+      const slots = buildTwentyQuestionSlots(prev.questions, questions);
+      const currentQ = slots[qIdx];
+      const nextQ = typeof updater === 'function' ? updater(currentQ) : { ...currentQ, ...updater };
+      slots[qIdx] = nextQ;
+      const updatedTest = { ...prev, questions: slots };
+      setCustomTests(curr => {
+        const nextList = curr.map(item => (item.id === updatedTest.id ? updatedTest : item));
+        persistCustomTestsToSupabase(nextList);
+        return nextList;
+      });
+      return updatedTest;
+    });
+  }
+
+  function fillDraftQuestionsFromBank() {
+    setDraftTest(prev => {
+      const filled = buildTwentyQuestionSlots(questions, SEED_QUESTIONS).map((slot, idx) => ({
+        ...slot,
+        id: prev.questions?.[idx]?.id || `q-slot-${idx + 1}-${Date.now()}`
+      }));
+      const updatedTest = { ...prev, questions: filled };
+      setCustomTests(curr => {
+        const nextList = curr.map(item => (item.id === updatedTest.id ? updatedTest : item));
+        persistCustomTestsToSupabase(nextList);
+        return nextList;
+      });
+      return updatedTest;
+    });
+    setAutoSaveStatus('20 întrebări completate din bancă și salvate automat');
+  }
+
+  async function deleteCustomTest(testId) {
+    if (!window.confirm('Sigur vrei să ștergi acest test de 20 de întrebări?')) return;
+    const filtered = customTests.filter(t => t.id !== testId);
+    setCustomTests(filtered);
+    try {
+      localStorage.setItem(CUSTOM_TESTS_STORAGE_KEY, JSON.stringify(filtered));
+    } catch {
+      // ignoră
+    }
+    if (user && supabase?.from) {
+      try {
+        await supabase.from('custom_tests').delete().eq('id', testId);
+      } catch {
+        // ignoră
+      }
+    }
+    if (editingTestId === testId) {
+      setEditingTestId(null);
+    }
+  }
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -1845,7 +2098,27 @@ export default function App() {
     if (dbModules) setModulesList(dbModules);
 
     const { data: dbQ } = await supabase.from('questions').select('*');
+    const activeQuestionPool = dbQ?.length ? dbQ : SEED_QUESTIONS;
     if (dbQ?.length) setQuestions(dbQ);
+
+    try {
+      const { data: dbCustomTests } = await supabase.from('custom_tests').select('*').order('test_number', { ascending: true });
+      if (Array.isArray(dbCustomTests) && dbCustomTests.length > 0) {
+        const mapped = dbCustomTests.map(item => ({
+          id: item.id,
+          testNumber: Number(item.test_number),
+          label: item.label,
+          subtitle: item.subtitle,
+          requiredPlan: item.required_plan || 'Standard',
+          requiresPaid: (item.required_plan || 'Standard') !== 'Basic',
+          questions: buildTwentyQuestionSlots(item.questions, activeQuestionPool)
+        }));
+        setCustomTests(mapped);
+        localStorage.setItem(CUSTOM_TESTS_STORAGE_KEY, JSON.stringify(mapped));
+      }
+    } catch {
+      // păstrează testele din localStorage
+    }
 
     const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
     await supabase.from('test_results').delete().eq('user_id', u.id).lt('completed_at', tenDaysAgo);
@@ -1902,11 +2175,18 @@ export default function App() {
   }
 
   function startQuiz(testNumber = selectedTestNumber) {
-    const chosenTest = testPresets.find(t => t.id === testNumber) || testPresets[0];
+    const chosenTest = testPresets.find(t => Number(t.id) === Number(testNumber)) || testPresets[0];
     setSelectedTestNumber(chosenTest.id);
 
-    if (chosenTest.requiresPaid && !isPaid) {
-      alert(`${chosenTest.label} este disponibil de la abonamentul Standard / Premium. Alege un plan pentru deblocare.`);
+    const hasAccess = canUserAccessTestPreset(chosenTest, {
+      isAdmin,
+      subscriptionPlan: profile?.subscription_plan || 'Basic',
+      isPaid
+    });
+
+    if (!hasAccess) {
+      const reqLabel = chosenTest.requiredPlan === 'Premium' ? 'Premium' : 'Standard / Premium';
+      alert(`${chosenTest.label} este disponibil pentru abonamentul ${reqLabel}. Alege un plan pentru deblocare.`);
       setTab('subs');
       return;
     }
@@ -1925,15 +2205,21 @@ export default function App() {
       }
     }
 
-    const rotatedPool = [...questions];
-    if (rotatedPool.length > 1) {
-      const offset = ((chosenTest.id - 1) * 5) % rotatedPool.length;
-      for (let i = 0; i < offset; i++) {
-        rotatedPool.push(rotatedPool.shift());
+    let list = [];
+    if (Array.isArray(chosenTest.customQuestions) && chosenTest.customQuestions.length === 20) {
+      list = buildTwentyQuestionSlots(chosenTest.customQuestions, questions);
+    } else {
+      const rotatedPool = [...questions];
+      if (rotatedPool.length > 1) {
+        const offset = ((Number(chosenTest.id) - 1) * 5) % rotatedPool.length;
+        for (let i = 0; i < offset; i++) {
+          rotatedPool.push(rotatedPool.shift());
+        }
       }
+      const shuffled = rotatedPool.sort(() => Math.random() - 0.5);
+      list = Array.from({ length: 20 }, (_, i) => shuffled[i % shuffled.length]);
     }
-    const shuffled = rotatedPool.sort(() => Math.random() - 0.5);
-    const list = Array.from({ length: 20 }, (_, i) => shuffled[i % shuffled.length]);
+
     setQuizList(list);
     setAnswers({});
     setTimeLeft(1800);
@@ -1948,11 +2234,13 @@ export default function App() {
       if (answers[idx] === q.correct_index) score++;
     });
     const passed = score >= 15;
+    const chosenPreset = testPresets.find(t => Number(t.id) === Number(selectedTestNumber));
+    const testLabelText = chosenPreset?.label || `Test ${selectedTestNumber}`;
     const res = {
       score,
       total_questions: 20,
       passed,
-      test_label: `Test ${selectedTestNumber}`,
+      test_label: testLabelText,
       completed_at: new Date().toISOString()
     };
     setQuizResult(res);
@@ -2367,6 +2655,9 @@ export default function App() {
     return Number(l.law_number) === Number(selectedLawFilter);
   });
 
+  const draftSlots = buildTwentyQuestionSlots(draftTest.questions, questions);
+  const currentDraftQ = draftSlots[activeDraftQuestionIdx] || draftSlots[0];
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       {chatPopup && tab !== 'chat' && (
@@ -2451,7 +2742,7 @@ export default function App() {
                 </p>
               </div>
               <button onClick={() => { navigateTo('quiz'); startQuiz(selectedTestNumber); }} className="px-5 py-3 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm">
-                Începe {testPresets.find(t => t.id === selectedTestNumber)?.label || 'Test 1'} (20 Întrebări)
+                Începe {testPresets.find(t => Number(t.id) === Number(selectedTestNumber))?.label || 'Test 1'} (20 Întrebări)
               </button>
             </div>
             <div className="grid sm:grid-cols-3 gap-4">
@@ -2888,16 +3179,27 @@ export default function App() {
                   </p>
                 </div>
 
-                <div className="grid sm:grid-cols-3 gap-4 max-w-4xl mx-auto">
+                <div className="grid sm:grid-cols-3 gap-4 max-w-5xl mx-auto">
                   {testPresets.map(preset => {
-                    const lockedByPlan = preset.requiresPaid && !isPaid;
-                    const isSelected = selectedTestNumber === preset.id;
+                    const hasAccess = canUserAccessTestPreset(preset, {
+                      isAdmin,
+                      subscriptionPlan: profile?.subscription_plan || 'Basic',
+                      isPaid
+                    });
+                    const lockedByPlan = !hasAccess;
+                    const isSelected = Number(selectedTestNumber) === Number(preset.id);
+                    const badgeLabel = preset.requiredPlan === 'Premium'
+                      ? 'Premium'
+                      : (preset.requiresPaid || preset.requiredPlan === 'Standard')
+                      ? 'Standard+'
+                      : 'Gratuit';
+
                     return (
                       <div
                         key={preset.id}
                         className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3 transition ${
                           lockedByPlan
-                            ? 'bg-slate-50 border-slate-200 opacity-80'
+                            ? 'bg-slate-50 border-slate-200 opacity-85'
                             : isSelected
                             ? 'bg-amber-50/70 border-[#F5B800]'
                             : 'bg-white border-slate-200'
@@ -2908,7 +3210,7 @@ export default function App() {
                             <span className="font-black text-base text-slate-900">{preset.label}</span>
                             {lockedByPlan ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
-                                <Lock className="w-3 h-3" /> Standard+
+                                <Lock className="w-3 h-3" /> {badgeLabel}
                               </span>
                             ) : (
                               <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
@@ -2925,7 +3227,7 @@ export default function App() {
                             onClick={() => navigateTo('subs')}
                             className="w-full py-2 rounded-xl bg-slate-900 text-white font-bold text-xs"
                           >
-                            Deblochează abonamentul
+                            Deblochează abonamentul ({badgeLabel})
                           </button>
                         ) : (
                           <button
@@ -2950,7 +3252,7 @@ export default function App() {
               <div className="space-y-6">
                 <div className="flex justify-between items-center bg-slate-900 text-white p-4 rounded-xl sticky top-20 z-10">
                   <span className="font-bold text-sm">
-                    Test {selectedTestNumber} • Întrebări răspunse: {Object.keys(answers).length} / 20
+                    {testPresets.find(t => Number(t.id) === Number(selectedTestNumber))?.label || `Test ${selectedTestNumber}`} • Întrebări răspunse: {Object.keys(answers).length} / 20
                   </span>
                   <span className={`font-mono font-black text-lg ${timeLeft < 180 ? 'text-red-400' : 'text-[#F5B800]'}`}>
                     {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
@@ -2994,10 +3296,10 @@ export default function App() {
                 ))}
                 <div className="flex flex-wrap gap-3">
                   <button onClick={() => startQuiz(selectedTestNumber)} className="px-5 py-2.5 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm">
-                    Reia Test {selectedTestNumber}
+                    Reia {testPresets.find(t => Number(t.id) === Number(selectedTestNumber))?.label || `Test ${selectedTestNumber}`}
                   </button>
                   <button onClick={() => setQuizResult(null)} className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-sm">
-                    Alege alt test (Test 1 / Test 2 / Test 3)
+                    Alege alt test
                   </button>
                 </div>
               </div>
@@ -3378,8 +3680,8 @@ export default function App() {
                 </div>
               </div>
               <div className="bg-white p-5 rounded-2xl border border-slate-200">
-                <div className="text-xs font-bold text-slate-500 uppercase">Total Întrebări Grilă</div>
-                <div className="text-2xl font-black text-slate-900 mt-1">{questions.length}</div>
+                <div className="text-xs font-bold text-slate-500 uppercase">Teste de 20 Întrebări</div>
+                <div className="text-2xl font-black text-slate-900 mt-1">{customTests.length}</div>
               </div>
             </div>
 
@@ -3539,7 +3841,29 @@ export default function App() {
                 <input required placeholder="Varianta 2" value={newQ.o2} onChange={e => setNewQ({ ...newQ, o2: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
                 <input required placeholder="Varianta 3" value={newQ.o3} onChange={e => setNewQ({ ...newQ, o3: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               </div>
-              <input required placeholder="Explicație regulamentară" value={newQ.explanation} onChange={e => setNewQ({ ...newQ, explanation: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <div className="grid sm:grid-cols-3 gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={17}
+                  required
+                  placeholder="Legea (1-17)"
+                  value={newQ.law_number}
+                  onChange={e => setNewQ({ ...newQ, law_number: e.target.value })}
+                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+                <select
+                  value={newQ.correct_index}
+                  onChange={e => setNewQ({ ...newQ, correct_index: Number(e.target.value) })}
+                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value={0}>Varianta corectă: 0 (Prima)</option>
+                  <option value={1}>Varianta corectă: 1 (A doua)</option>
+                  <option value={2}>Varianta corectă: 2 (A treia)</option>
+                  <option value={3}>Varianta corectă: 3 (A patra)</option>
+                </select>
+                <input required placeholder="Explicație regulamentară" value={newQ.explanation} onChange={e => setNewQ({ ...newQ, explanation: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              </div>
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#16A34A] text-white font-bold text-xs">Adaugă Întrebarea</button>
             </form>
 
@@ -3563,6 +3887,259 @@ export default function App() {
                     )}
                   </div>
                 ))}
+              </div>
+            </div>
+
+            {/* Gestiune Teste de 20 Întrebări (Creare, Editare, Ștergere, Varianta Corectă, Salvare Automată & Acces Abonamente) */}
+            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="font-black text-base text-slate-900">
+                    Gestiune Teste de 20 de Întrebări (Creare, Editare, Ștergere & Salvare Automată)
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    Setează varianta corectă la fiecare întrebare, alege abonamentul necesar pentru acces și salvează automat.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold">
+                    ✓ {autoSaveStatus}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={createNewTwentyQuestionTest}
+                    className="px-3.5 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Creează Test nou (20 Întrebări)
+                  </button>
+                </div>
+              </div>
+
+              {/* Lista testelor de 20 de întrebări existente */}
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-500 uppercase">
+                  Teste de 20 de întrebări configurate ({customTests.length}):
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {customTests.map(ct => {
+                    const isEditing = editingTestId === ct.id;
+                    const reqPlan = ct.requiredPlan || (ct.requiresPaid ? 'Standard' : 'Basic');
+                    return (
+                      <div
+                        key={ct.id}
+                        className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 text-xs ${
+                          isEditing ? 'bg-amber-50 border-[#F5B800]' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-black text-slate-900">{ct.label}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-900 text-[#F5B800] text-[10px] font-black">
+                              Acces: {reqPlan}
+                            </span>
+                          </div>
+                          <p className="text-slate-600 line-clamp-2">{ct.subtitle}</p>
+                        </div>
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => startEditingTest(ct)}
+                            className="flex-1 py-1.5 px-2.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold flex items-center justify-center gap-1"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" /> Editează (20 Întrebări)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteCustomTest(ct.id)}
+                            className="py-1.5 px-2.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold flex items-center justify-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Șterge
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Editorul testului selectat (20 întrebări + varianta corectă + abonament + salvare automată) */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+                <div className="grid sm:grid-cols-4 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Număr Test</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={draftTest.testNumber}
+                      onChange={e => setDraftTest(prev => ({ ...prev, testNumber: Number(e.target.value) || 1 }))}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Titlu Test</label>
+                    <input
+                      value={draftTest.label}
+                      onChange={e => setDraftTest(prev => ({ ...prev, label: e.target.value }))}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Descriere / Subtitlu</label>
+                    <input
+                      value={draftTest.subtitle}
+                      onChange={e => setDraftTest(prev => ({ ...prev, subtitle: e.target.value }))}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Acces Abonament</label>
+                    <select
+                      value={draftTest.requiredPlan || 'Standard'}
+                      onChange={e => {
+                        const planVal = e.target.value;
+                        setDraftTest(prev => ({
+                          ...prev,
+                          requiredPlan: planVal,
+                          requiresPaid: planVal !== 'Basic'
+                        }));
+                      }}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                    >
+                      <option value="Basic">Basic (Gratuit pentru toți)</option>
+                      <option value="Standard">Standard & Premium</option>
+                      <option value="Premium">Doar Premium</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="text-xs font-bold text-slate-700">
+                    Selectează întrebarea (1 – 20):{' '}
+                    <span className="text-amber-700">
+                      Întrebarea {activeDraftQuestionIdx + 1} / 20 • Corectă: Varianta {currentDraftQ.correct_index}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fillDraftQuestionsFromBank}
+                    className="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs"
+                  >
+                    Completează 20 întrebări din bancă (Salvare auto)
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {draftSlots.map((slot, idx) => {
+                    const isSelectedQ = idx === activeDraftQuestionIdx;
+                    return (
+                      <button
+                        key={slot.id || idx}
+                        type="button"
+                        onClick={() => setActiveDraftQuestionIdx(idx)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-black transition ${
+                          isSelectedQ
+                            ? 'bg-[#F5B800] text-slate-950'
+                            : 'bg-white border border-slate-200 text-slate-700 hover:bg-amber-50'
+                        }`}
+                      >
+                        Î{idx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
+                  <div className="grid sm:grid-cols-4 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Legea (1–17)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={17}
+                        value={currentDraftQ.law_number}
+                        onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { law_number: Number(e.target.value) || 11 })}
+                        className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Enunț Întrebarea #{activeDraftQuestionIdx + 1}
+                      </label>
+                      <input
+                        value={currentDraftQ.question_text}
+                        onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { question_text: e.target.value })}
+                        placeholder="Scrie enunțul întrebării..."
+                        className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {[0, 1, 2, 3].map(optIdx => {
+                      const isCorrectOpt = Number(currentDraftQ.correct_index) === optIdx;
+                      return (
+                        <div
+                          key={optIdx}
+                          className={`p-2.5 rounded-xl border space-y-1.5 ${
+                            isCorrectOpt ? 'bg-emerald-50/70 border-emerald-400' : 'bg-slate-50/60 border-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-[11px] font-bold text-slate-700">Varianta {optIdx}</label>
+                            <button
+                              type="button"
+                              onClick={() => updateDraftQuestion(activeDraftQuestionIdx, { correct_index: optIdx })}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black transition ${
+                                isCorrectOpt
+                                  ? 'bg-[#16A34A] text-white'
+                                  : 'bg-white border border-slate-300 text-slate-700 hover:bg-emerald-50'
+                              }`}
+                            >
+                              {isCorrectOpt ? '✓ CORECTĂ' : 'Marchează corectă'}
+                            </button>
+                          </div>
+                          <input
+                            value={currentDraftQ.options[optIdx] || ''}
+                            onChange={e =>
+                              updateDraftQuestion(activeDraftQuestionIdx, qPrev => {
+                                const nextOpts = [...qPrev.options];
+                                nextOpts[optIdx] = e.target.value;
+                                return { ...qPrev, options: nextOpts };
+                              })
+                            }
+                            placeholder={`Text varianta ${optIdx}...`}
+                            className="w-full p-2 rounded-lg border border-slate-300 bg-white text-xs"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-2 items-end">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Varianta Corectă Selectată</label>
+                      <select
+                        value={currentDraftQ.correct_index}
+                        onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { correct_index: Number(e.target.value) })}
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                      >
+                        <option value={0}>Varianta 0</option>
+                        <option value={1}>Varianta 1</option>
+                        <option value={2}>Varianta 2</option>
+                        <option value={3}>Varianta 3</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Explicație regulamentară</label>
+                      <input
+                        value={currentDraftQ.explanation}
+                        onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { explanation: e.target.value })}
+                        placeholder="Explicația conform Legilor Jocului IFAB..."
+                        className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
