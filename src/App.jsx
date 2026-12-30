@@ -564,7 +564,27 @@ export default function App() {
       </div>
     );
   }
+const navigateTo = (tabId) => {
+  setTab(tabId);
+  if (window.location.hash !== '#' + tabId) {
+    window.history.pushState({ tab: tabId }, '', '#' + tabId);
+  }
+};
 
+useEffect(() => {
+  const handlePopState = (event) => {
+    const tabFromState = event.state?.tab;
+    const tabFromHash = window.location.hash.replace('#', '');
+    setTab(tabFromState || tabFromHash || 'dashboard');
+  };
+
+  const initialTab = window.location.hash.replace('#', '') || 'dashboard';
+  window.history.replaceState({ tab: initialTab }, '', '#' + initialTab);
+  setTab(initialTab);
+
+  window.addEventListener('popstate', handlePopState);
+  return () => window.removeEventListener('popstate', handlePopState);
+}, []);
   const navItems = [
     { id: 'dashboard', label: 'Panou Arbitru', icon: Shield },
     { id: 'lessons', label: 'Legile Jocului', icon: BookOpen },
