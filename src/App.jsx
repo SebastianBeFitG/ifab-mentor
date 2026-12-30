@@ -41,6 +41,37 @@ function mergeUniqueMessages(existingList, incomingList) {
   );
 }
 
+const VIRTUAL_AWARDS = [
+  {
+    id: 'debutant-teren',
+    title: 'Insigna „Debutant pe Teren”',
+    xpRequired: 100,
+    badgeLabel: 'Bronz • Nivel 1',
+    description: 'Primul pas solid pe gazon: ai acumulat experiență inițială prin studiu, teste sau activitate.'
+  },
+  {
+    id: 'tactician-ifab',
+    title: 'Trofeul „Tactician IFAB”',
+    xpRequired: 250,
+    badgeLabel: 'Argint • Nivel 2',
+    description: 'Demonstrezi stăpânire bună a regulamentului și consecvență în pregătirea săptămânală.'
+  },
+  {
+    id: 'arbitru-lot',
+    title: 'Medalia „Arbitru de Lot”',
+    xpRequired: 500,
+    badgeLabel: 'Aur • Nivel 3',
+    description: 'Ritmul tău constant la teste, lecții și meciuri arată pregătire pentru un lot superior.'
+  },
+  {
+    id: 'maestru-fluier',
+    title: 'Coroana „Maestru al Fluierului”',
+    xpRequired: 850,
+    badgeLabel: 'Platină • Nivel 4',
+    description: 'Experiență completă acumulată prin teste promovate și implicare activă în comunitate.'
+  }
+];
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -136,6 +167,32 @@ export default function App() {
 
   const progressPct = Math.round((completedIds.length / Math.max(lessons.length, 1)) * 100);
   const avgScore = history.length ? (history.reduce((a, b) => a + b.score, 0) / history.length).toFixed(1) : '0.0';
+
+  // Calcul echilibrat al experienței (XP) din teste + activitate
+  const testXp = history.reduce((sum, h) => {
+    const baseAttempt = 25;
+    const passBonus = h.passed ? 40 : 0;
+    const accuracyBonus = (Number(h.score) || 0) * 3;
+    return sum + baseAttempt + passBonus + accuracyBonus;
+  }, 0);
+
+  const lessonsXp = completedIds.length * 35;
+  const modulesXp = (activeModule ? 1 : 0) * 20;
+  const matchesXp = matches.length * 45;
+  const ownChatMessagesCount = messages.filter(
+    m => m.user_id === user?.id && !m.channel?.startsWith('support')
+  ).length;
+  const chatXp = Math.min(ownChatMessagesCount * 8, 120);
+
+  const totalXp = testXp + lessonsXp + modulesXp + matchesXp + chatXp;
+  const unlockedAwards = VIRTUAL_AWARDS.filter(a => totalXp >= a.xpRequired);
+  const nextAward = VIRTUAL_AWARDS.find(a => totalXp < a.xpRequired) || null;
+  const prevThreshold = nextAward
+    ? (unlockedAwards.length > 0 ? unlockedAwards[unlockedAwards.length - 1].xpRequired : 0)
+    : VIRTUAL_AWARDS[VIRTUAL_AWARDS.length - 1].xpRequired;
+  const nextAwardProgressPct = nextAward
+    ? Math.max(0, Math.min(100, Math.round(((totalXp - prevThreshold) / Math.max(nextAward.xpRequired - prevThreshold, 1)) * 100)))
+    : 100;
 
   const testPresets = [
     { id: 1, label: 'Test 1', subtitle: 'Simulare completă 20 întrebări IFAB', requiresPaid: false },
@@ -810,6 +867,9 @@ export default function App() {
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">
               Plan: {profile?.subscription_plan || 'Basic'} {daysLeft !== null && profile?.subscription_plan !== 'Basic' ? `(${daysLeft} zile rămase)` : ''}
             </span>
+            <span className="text-xs font-black px-3 py-1 rounded-full bg-slate-900 text-[#F5B800]">
+              {totalXp} XP
+            </span>
             <span className="text-sm font-semibold text-slate-700 hidden sm:inline">{profile?.full_name || user.email}</span>
             <button onClick={() => supabase.auth.signOut()} className="p-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600">
               <LogOut className="w-4 h-4" />
@@ -846,7 +906,9 @@ export default function App() {
             <div className="bg-slate-900 text-white rounded-2xl p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
               <div>
                 <h1 className="text-2xl font-black">Bun venit, {profile?.full_name || 'Arbitru'}!</h1>
-                <p className="text-slate-300 text-sm mt-1">Categorie: {profile?.category || 'Liga 4 / AJF'} • Pregătire promovare lot superior</p>
+                <p className="text-slate-300 text-sm mt-1">
+                  Categorie: {profile?.category || 'Liga 4 / AJF'} • Experiență: <strong className="text-[#F5B800]">{totalXp} XP</strong> • Premii deblocate: <strong>{unlockedAwards.length}/{VIRTUAL_AWARDS.length}</strong>
+                </p>
               </div>
               <button onClick={() => { navigateTo('quiz'); startQuiz(selectedTestNumber); }} className="px-5 py-3 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm">
                 Începe {testPresets.find(t => t.id === selectedTestNumber)?.label || 'Test 1'} (20 Întrebări)
@@ -1152,7 +1214,9 @@ export default function App() {
                   <div className="text-2xl font-black">
                     {quizResult.test_label || `Test ${selectedTestNumber}`} • {quizResult.passed ? 'ADMIS — Pregătit de promovare!' : 'RESPINS — Mai exersează!'}
                   </div>
-                  <div className="text-sm mt-1">Scor obținut: {quizResult.score} / 20 ({quizResult.score * 5}%)</div>
+                  <div className="text-sm mt-1">
+                    Scor obținut: {quizResult.score} / 20 ({quizResult.score * 5}%) • Experiență acumulata: {totalXp} XP
+                  </div>
                 </div>
                 {quizList.map((q, idx) => (
                   <div key={idx} className="p-4 rounded-xl border border-slate-200 text-xs space-y-1">
@@ -1178,26 +1242,105 @@ export default function App() {
 
         {tab === 'progress' && (
           <div className="space-y-6">
-            <div className="grid sm:grid-cols-3 gap-4">
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
-                <Trophy className="w-10 h-10 text-[#F5B800] mx-auto" />
-                <div className="font-bold">Insigna „Cunoscător al legilor”</div>
-                <div className="text-xs text-slate-500">{completedIds.length > 0 ? `DEBLOCAT (${completedIds.length} lecții)` : 'Finalizează o lecție'}</div>
+            {/* Bară experiență (XP) și defalcare teste + activitate */}
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-black uppercase tracking-wider text-amber-700">Experiență & Premii Virtuale</span>
+                  <h2 className="text-xl font-black text-slate-900 mt-0.5">
+                    Total Experiență: <span className="text-[#16A34A]">{totalXp} XP</span>
+                  </h2>
+                </div>
+                <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 text-amber-950">
+                  {unlockedAwards.length} / {VIRTUAL_AWARDS.length} premii deblocate
+                </span>
               </div>
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
-                <Award className="w-10 h-10 text-[#16A34A] mx-auto" />
-                <div className="font-bold">Certificat Digital Virtual</div>
-                <div className="text-xs text-slate-500">
-                  {isPaid
-                    ? (history.some(h => h.passed) ? 'DEBLOCAT — Disponibil mai jos' : 'Promovează un test (min. 16/20) pentru emitere')
-                    : 'Disponibil de la abonamentul Standard'}
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs font-semibold text-slate-600">
+                  <span>
+                    {nextAward
+                      ? `Următorul premiu: ${nextAward.title} (${nextAward.xpRequired} XP)`
+                      : 'Ai deblocat toate premiile virtuale disponibile!'}
+                  </span>
+                  <span>{nextAwardProgressPct}%</span>
+                </div>
+                <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+                  <div
+                    className="h-full bg-[#F5B800] transition-all duration-300"
+                    style={{ width: `${nextAwardProgressPct}%` }}
+                  />
                 </div>
               </div>
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
-                <Shield className="w-10 h-10 text-slate-900 mx-auto" />
-                <div className="font-bold">Arbitru Activ CCA / AJF</div>
-                <div className="text-xs text-slate-500">{matches.length} delegări înregistrate în jurnal</div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500">Din Teste</div>
+                  <div className="font-black text-base text-slate-900 mt-0.5">+{testXp} XP</div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500">Din Lecții</div>
+                  <div className="font-black text-base text-slate-900 mt-0.5">+{lessonsXp} XP</div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500">Din Meciuri</div>
+                  <div className="font-black text-base text-slate-900 mt-0.5">+{matchesXp} XP</div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-slate-500">Din Activitate & Chat</div>
+                  <div className="font-black text-base text-slate-900 mt-0.5">+{modulesXp + chatXp} XP</div>
+                </div>
               </div>
+            </div>
+
+            {/* Premii virtuale echilibrate pe baza XP-ului acumulat */}
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {VIRTUAL_AWARDS.map(award => {
+                const earned = totalXp >= award.xpRequired;
+                const pct = Math.max(0, Math.min(100, Math.round((totalXp / award.xpRequired) * 100)));
+                return (
+                  <div
+                    key={award.id}
+                    className={`p-5 rounded-2xl border-2 flex flex-col justify-between gap-3 transition ${
+                      earned
+                        ? 'bg-amber-50/60 border-[#F5B800] shadow-sm'
+                        : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full ${
+                          earned ? 'bg-[#16A34A] text-white' : 'bg-slate-100 text-slate-600'
+                        }`}>
+                          {award.badgeLabel}
+                        </span>
+                        {earned ? (
+                          <Trophy className="w-5 h-5 text-[#F5B800] shrink-0" />
+                        ) : (
+                          <Lock className="w-4 h-4 text-slate-400 shrink-0" />
+                        )}
+                      </div>
+                      <div className="font-black text-sm text-slate-900">{award.title}</div>
+                      <p className="text-xs text-slate-600 leading-relaxed">{award.description}</p>
+                    </div>
+
+                    <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                      <div className="flex justify-between text-[11px] font-bold">
+                        <span className={earned ? 'text-[#16A34A]' : 'text-slate-500'}>
+                          {earned ? 'OBȚINUT' : `${totalXp} / ${award.xpRequired} XP`}
+                        </span>
+                        <span className="text-slate-600">{pct}%</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className={`h-full transition-all ${earned ? 'bg-[#16A34A]' : 'bg-slate-400'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {isPaid ? (
@@ -1220,7 +1363,8 @@ export default function App() {
                   <div className="text-2xl font-black text-slate-950">{profile?.full_name || user?.email}</div>
                   <p className="text-xs text-slate-700">
                     Pentru parcurgerea programului de pregătire teoretică conform Legilor Jocului IFAB, cu{' '}
-                    <strong>{history.filter(h => h.passed).length} teste promovate</strong> și{' '}
+                    <strong>{history.filter(h => h.passed).length} teste promovate</strong>,{' '}
+                    <strong>{totalXp} XP acumulați</strong> și{' '}
                     <strong>{matches.length} meciuri arbitrate</strong> înregistrate pe platformă.
                   </p>
                 </div>
