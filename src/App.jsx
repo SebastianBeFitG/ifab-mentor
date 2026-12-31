@@ -171,7 +171,6 @@ async function dispatchBrandedEmail({ toEmail, userName, subject, emailPayload }
   });
   const plainText = `${emailPayload?.heading || ''}\n\nSalut, ${recipientName}!\n\n${emailPayload?.paragraph1 || ''}\n${emailPayload?.paragraph2 || ''}\n\n${emailPayload?.calloutText || ''}\n\nLink: ${emailPayload?.ctaUrl || 'https://www.ifabmentor.ro'}\n\nCu respect,\nEchipa IFAB Mentor`;
 
-  // 1) Încearcă trimiterea reală către destinatar prin Supabase Edge Function (ex. send-branded-email)
   let deliveredToRecipient = false;
   if (supabase?.functions?.invoke) {
     try {
@@ -192,7 +191,6 @@ async function dispatchBrandedEmail({ toEmail, userName, subject, emailPayload }
     }
   }
 
-  // 2) Fallback Web3Forms (notifică adresa configurată pe cheia Web3Forms cu mesaj curat, fără HTML brut)
   try {
     await fetch('https://api.web3forms.com/submit', {
       method: 'POST',
@@ -225,7 +223,6 @@ function redirectToBankingAppWithIban(iban = BANK_IBAN, planName = '', amountLab
     navigator.clipboard.writeText(cleanIban).catch(() => {});
   }
 
-  // Încearcă deschiderea aplicației bancare (Revolut deep link) pe dispozitive mobile/desktop
   const revolutUrl = `revolut://pay?iban=${encodeURIComponent(cleanIban)}${
     amountLabel ? `&note=${encodeURIComponent(`Abonament IFAB Mentor ${planName} - ${amountLabel}`)}` : ''
   }`;
@@ -342,7 +339,7 @@ function canUserAccessTestPreset(preset, { isAdmin, subscriptionPlan, isPaid }) 
 
 function Logo() {
   return (
-    <div className="flex items-center select-none">
+    <div className="flex items-center select-none shrink-0">
       <img
         src="/logo.png"
         alt="IFAB Mentor"
@@ -1135,9 +1132,9 @@ function VarAnalysisModule({ onBack, onGoToSubscriptions, onEarnXp, completedIds
   }
 
   return (
-    <div className="bg-white rounded-2xl border-2 border-[#F5B800] p-5 sm:p-7 space-y-6 shadow-sm">
+    <div className="bg-white rounded-2xl border-2 border-[#F5B800] p-5 sm:p-7 space-y-6 shadow-sm min-w-0 max-w-full">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
               Modulul 18 / 19 • Protocol VAR & Analiza Fazelor Cheie
@@ -1197,14 +1194,14 @@ function VarAnalysisModule({ onBack, onGoToSubscriptions, onEarnXp, completedIds
             <div
               key={sec.heading}
               onClick={() => setActiveTab(idx)}
-              className={`p-4 rounded-2xl border cursor-pointer transition ${
+              className={`p-4 rounded-2xl border cursor-pointer transition min-w-0 ${
                 activeTab === idx ? 'bg-amber-50/50 border-[#F5B800]' : 'bg-slate-50 border-slate-200'
               }`}
             >
               <h3 className="font-black text-sm text-slate-900 mb-2">{sec.heading}</h3>
               <ul className="space-y-2 text-xs sm:text-sm text-slate-700 list-disc pl-5">
                 {sec.points.map((pt, i) => (
-                  <li key={i} className="leading-relaxed">{pt}</li>
+                  <li key={i} className="leading-relaxed break-words">{pt}</li>
                 ))}
               </ul>
             </div>
@@ -1247,14 +1244,14 @@ function VarAnalysisModule({ onBack, onGoToSubscriptions, onEarnXp, completedIds
         <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="font-black text-sm text-slate-900">{currentCase.title}</span>
-            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black ${
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black shrink-0 ${
               currentCase.isReviewable ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'
             }`}>
               {currentCase.isReviewable ? 'Poate fi analizat VAR' : 'Nu se mai modifică'}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-700">{currentCase.situation}</p>
-          <p className="text-xs font-bold text-slate-900 bg-slate-50 p-3 rounded-xl border border-slate-100">
+          <p className="text-xs sm:text-sm text-slate-700 break-words">{currentCase.situation}</p>
+          <p className="text-xs font-bold text-slate-900 bg-slate-50 p-3 rounded-xl border border-slate-100 break-words">
             Decizie: {currentCase.verdict}
           </p>
         </div>
@@ -1289,8 +1286,8 @@ function VarAnalysisModule({ onBack, onGoToSubscriptions, onEarnXp, completedIds
                     : 'border-slate-200 hover:bg-slate-50 text-slate-800'
                 }`}
               >
-                <span>{opt}</span>
-                {chosen && (ok ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <XCircle className="w-4 h-4 text-red-600" />)}
+                <span className="break-words">{opt}</span>
+                {chosen && (ok ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> : <XCircle className="w-4 h-4 text-red-600 shrink-0" />)}
               </button>
             );
           })}
@@ -1402,9 +1399,9 @@ function Amendments2026Module({ onBack, onGoToSubscriptions, onEarnXp, completed
   }
 
   return (
-    <div className="bg-white rounded-2xl border-2 border-[#F5B800] p-5 sm:p-7 space-y-6 shadow-sm">
+    <div className="bg-white rounded-2xl border-2 border-[#F5B800] p-5 sm:p-7 space-y-6 shadow-sm min-w-0 max-w-full">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
               Modulul 19 / 19 • Ediția IFAB 2026/27
@@ -1468,7 +1465,7 @@ function Amendments2026Module({ onBack, onGoToSubscriptions, onEarnXp, completed
       </div>
 
       <div className="grid lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 space-y-2 max-h-96 overflow-y-auto pr-1">
+        <div className="lg:col-span-5 space-y-2 max-h-96 overflow-y-auto pr-1 min-w-0">
           {visibleItems.map(item => {
             const active = activeTheory.id === item.id;
             return (
@@ -1484,13 +1481,13 @@ function Amendments2026Module({ onBack, onGoToSubscriptions, onEarnXp, completed
                 }`}
               >
                 <div className="text-[11px] font-black uppercase text-amber-700">{item.lawLabel}</div>
-                <div className="font-bold text-xs sm:text-sm text-slate-900">{item.title}</div>
+                <div className="font-bold text-xs sm:text-sm text-slate-900 break-words">{item.title}</div>
               </button>
             );
           })}
         </div>
 
-        <div className="lg:col-span-7 p-5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-4">
+        <div className="lg:col-span-7 p-5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-4 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
               {activeTheory.lawLabel}
@@ -1498,8 +1495,8 @@ function Amendments2026Module({ onBack, onGoToSubscriptions, onEarnXp, completed
             <span className="text-xs font-semibold text-slate-500">{activeTheory.category}</span>
           </div>
 
-          <h3 className="font-black text-lg text-slate-900">{activeTheory.title}</h3>
-          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{activeTheory.summary}</p>
+          <h3 className="font-black text-lg text-slate-900 break-words">{activeTheory.title}</h3>
+          <p className="text-xs sm:text-sm text-slate-700 leading-relaxed break-words">{activeTheory.summary}</p>
 
           <div className="p-4 rounded-xl bg-white border border-amber-300 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1514,7 +1511,7 @@ function Amendments2026Module({ onBack, onGoToSubscriptions, onEarnXp, completed
                 {simTriggered ? 'Resetează' : activeTheory.simLabel}
               </button>
             </div>
-            <p className="text-xs text-slate-700 font-semibold">
+            <p className="text-xs text-slate-700 font-semibold break-words">
               {simTriggered ? `✅ ${activeTheory.simResult}` : 'Apasă butonul de simulare pentru a vedea aplicarea practică a acestei modificări.'}
             </p>
           </div>
@@ -1550,8 +1547,8 @@ function Amendments2026Module({ onBack, onGoToSubscriptions, onEarnXp, completed
                     : 'border-slate-200 hover:bg-slate-50 text-slate-800'
                 }`}
               >
-                <span>{opt}</span>
-                {chosen && (ok ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <XCircle className="w-4 h-4 text-red-600" />)}
+                <span className="break-words">{opt}</span>
+                {chosen && (ok ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> : <XCircle className="w-4 h-4 text-red-600 shrink-0" />)}
               </button>
             );
           })}
@@ -1615,7 +1612,7 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
   const isCompleted = completedIds?.includes(`lege-${law.lawNumber}-interactiv`);
 
   return (
-    <div className="bg-white rounded-2xl border-2 border-[#F5B800] p-5 sm:p-7 space-y-6 shadow-sm">
+    <div className="bg-white rounded-2xl border-2 border-[#F5B800] p-5 sm:p-7 space-y-6 shadow-sm min-w-0 max-w-full">
       <style>{`
         @keyframes ifabBallGlide {
           0% { transform: translateX(0px) rotate(0deg); }
@@ -1630,7 +1627,7 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
       `}</style>
 
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
               Legea {law.lawNumber} / 17 • Modul Interactiv
@@ -1641,8 +1638,8 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
               </span>
             )}
           </div>
-          <h2 className="text-2xl font-black text-slate-900">{law.title}</h2>
-          <p className="text-sm text-slate-600">{law.subtitle}</p>
+          <h2 className="text-2xl font-black text-slate-900 break-words">{law.title}</h2>
+          <p className="text-sm text-slate-600 break-words">{law.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -1690,7 +1687,7 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
             <div
               key={sec.heading}
               onClick={() => setActiveSectionIdx(idx)}
-              className={`p-4 rounded-2xl border transition cursor-pointer ${
+              className={`p-4 rounded-2xl border transition cursor-pointer min-w-0 ${
                 activeSectionIdx === idx
                   ? 'bg-amber-50/50 border-[#F5B800]'
                   : 'bg-slate-50 border-slate-200'
@@ -1699,7 +1696,7 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
               <h3 className="font-black text-sm text-slate-900 mb-2">{sec.heading}</h3>
               <ul className="space-y-2 text-xs sm:text-sm text-slate-700 list-disc pl-5">
                 {sec.points.map((pt, pIdx) => (
-                  <li key={pIdx} className="leading-relaxed">{pt}</li>
+                  <li key={pIdx} className="leading-relaxed break-words">{pt}</li>
                 ))}
               </ul>
             </div>
@@ -1720,7 +1717,7 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
           )}
         </div>
 
-        <p className="text-xs sm:text-sm text-slate-700">{law.simulation.prompt}</p>
+        <p className="text-xs sm:text-sm text-slate-700 break-words">{law.simulation.prompt}</p>
 
         <div className="rounded-2xl bg-gradient-to-r from-emerald-800 via-emerald-700 to-emerald-800 p-5 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-inner">
           <div className="flex items-center gap-4">
@@ -1736,7 +1733,7 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
             </div>
           </div>
 
-          <div className="text-xs sm:text-sm font-semibold text-emerald-50 max-w-md text-center sm:text-right">
+          <div className="text-xs sm:text-sm font-semibold text-emerald-50 max-w-md text-center sm:text-right break-words">
             {simActive ? law.simulation.activeText : law.simulation.normalText}
           </div>
         </div>
@@ -1791,7 +1788,7 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
                 onClick={() => handleAnswer(idx)}
                 className={`w-full p-3 rounded-xl border text-left text-xs sm:text-sm flex items-center justify-between gap-2 transition ${cls}`}
               >
-                <span>{opt}</span>
+                <span className="break-words">{opt}</span>
                 {isChosen && (
                   isRight
                     ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1803,7 +1800,7 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
         </div>
 
         {selectedAns !== null && (
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed break-words">
             <strong>Explicație regulamentară:</strong> {law.scenario.explanation}
           </div>
         )}
@@ -1831,7 +1828,6 @@ export default function App() {
   const [selectedModule, setSelectedModule] = useState(null);
   const [questions, setQuestions] = useState(SEED_QUESTIONS);
 
-  // Teste de 20 întrebări create / gestionate de Admin (salvare automată)
   const [customTests, setCustomTests] = useState(() => {
     try {
       const raw = localStorage.getItem(CUSTOM_TESTS_STORAGE_KEY);
@@ -1876,7 +1872,6 @@ export default function App() {
   const [activeDraftQuestionIdx, setActiveDraftQuestionIdx] = useState(0);
   const [autoSaveStatus, setAutoSaveStatus] = useState('Salvat automat');
 
-  // Selectare test ("Test 1", "Test 2", "Test 3" + testele create de Admin)
   const [selectedTestNumber, setSelectedTestNumber] = useState(1);
   const [quizActive, setQuizActive] = useState(false);
   const [quizList, setQuizList] = useState([]);
@@ -1898,16 +1893,14 @@ export default function App() {
   const [newModule, setNewModule] = useState({ order_index: 1, title: '', content: '' });
   const [editingModule, setEditingModule] = useState(null);
 
-  // Stare pentru trimitere emailuri editabile de către Admin
   const [adminEmailType, setAdminEmailType] = useState('stire');
-  const [adminRecipientMode, setAdminRecipientMode] = useState('selected'); // 'selected' | 'all'
+  const [adminRecipientMode, setAdminRecipientMode] = useState('selected');
   const [selectedRecipientIds, setSelectedRecipientIds] = useState([]);
   const [adminEmailForm, setAdminEmailForm] = useState(() => ({ ...ADMIN_EMAIL_PRESETS.stire }));
   const [showAdminEmailPreview, setShowAdminEmailPreview] = useState(true);
   const [sendingAdminEmail, setSendingAdminEmail] = useState(false);
   const [adminEmailFeedback, setAdminEmailFeedback] = useState('');
 
-  // Stare informare plată / redirecționare IBAN
   const [bankTransferNotice, setBankTransferNotice] = useState(null);
 
   const messagesEndRef = useRef(null);
@@ -1931,7 +1924,6 @@ export default function App() {
     }
   }, [customTests]);
 
-  // Salvare automată a testului aflat în creare/editare
   useEffect(() => {
     if (isFirstDraftSyncRef.current) {
       isFirstDraftSyncRef.current = false;
@@ -2962,7 +2954,6 @@ export default function App() {
     await supabase.from('profiles').update({ requested_plan: planName }).eq('id', user.id);
     setProfile({ ...profile, requested_plan: planName });
 
-    // Redirecționare în aplicația bancară către IBAN-ul RO38REVO0000168762886038
     redirectToBankingAppWithIban(BANK_IBAN, planName, planPrice);
     setBankTransferNotice({
       planName,
@@ -3075,8 +3066,8 @@ export default function App() {
 
   if (resettingPassword) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-        <form onSubmit={handleUpdatePassword} className="w-full max-w-md bg-white p-6 rounded-2xl border border-slate-200 space-y-4 shadow-xl">
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 overflow-x-hidden">
+        <form onSubmit={handleUpdatePassword} className="w-full max-w-md bg-white p-6 rounded-2xl border border-slate-200 space-y-4 shadow-xl min-w-0">
           <div className="flex justify-center"><Logo /></div>
           <h2 className="font-black text-xl text-slate-900">Setează noua parolă</h2>
           <p className="text-xs text-slate-500">Introdu noua parolă pentru contul tău IFAB Mentor (minim 6 caractere).</p>
@@ -3099,8 +3090,8 @@ export default function App() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-8">
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 overflow-x-hidden">
+        <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-8 min-w-0">
           <div className="flex justify-center mb-6"><Logo /></div>
           <div className="flex bg-slate-100 p-1 rounded-xl mb-6 text-sm font-semibold">
             {['login', 'signup', 'reset'].map(m => (
@@ -3110,7 +3101,7 @@ export default function App() {
               </button>
             ))}
           </div>
-          {authMsg && <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-sm">{authMsg}</div>}
+          {authMsg && <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-sm break-words">{authMsg}</div>}
           <form onSubmit={handleAuth} className="space-y-4">
             {authMode === 'signup' && (
               <>
@@ -3163,7 +3154,7 @@ export default function App() {
   });
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-hidden max-w-full">
       {chatPopup && tab !== 'chat' && (
         <div className="fixed bottom-4 right-4 z-50 max-w-sm w-[calc(100%-2rem)] bg-slate-900 text-white p-4 rounded-2xl shadow-2xl border border-amber-400/60 space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -3195,18 +3186,18 @@ export default function App() {
         </div>
       )}
 
-      <header className="bg-white border-b border-slate-200 px-4 py-3 sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <header className="bg-white border-b border-slate-200 px-3 sm:px-4 py-3 sticky top-0 z-20 max-w-full overflow-x-hidden">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3 min-w-0">
           <Logo />
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
+            <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900 whitespace-nowrap">
               Plan: {profile?.subscription_plan || 'Basic'} {daysLeft !== null && profile?.subscription_plan !== 'Basic' ? `(${daysLeft} zile rămase)` : ''}
             </span>
-            <span className="text-xs font-black px-3 py-1 rounded-full bg-slate-900 text-[#F5B800]">
+            <span className="text-xs font-black px-3 py-1 rounded-full bg-slate-900 text-[#F5B800] whitespace-nowrap">
               {totalXp} XP
             </span>
-            <span className="text-sm font-semibold text-slate-700 hidden sm:inline">{profile?.full_name || user.email}</span>
-            <button onClick={() => supabase.auth.signOut()} className="p-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600">
+            <span className="text-sm font-semibold text-slate-700 hidden sm:inline truncate max-w-[180px]">{profile?.full_name || user.email}</span>
+            <button onClick={() => supabase.auth.signOut()} className="p-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 shrink-0">
               <LogOut className="w-4 h-4" />
             </button>
           </div>
@@ -3216,7 +3207,7 @@ export default function App() {
             const Icon = item.icon;
             return (
               <button key={item.id} onClick={() => navigateTo(item.id)}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${tab === item.id ? 'bg-[#F5B800] text-slate-900' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition ${tab === item.id ? 'bg-[#F5B800] text-slate-900' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
                 <Icon className="w-4 h-4" /> {item.label}
               </button>
             );
@@ -3224,10 +3215,10 @@ export default function App() {
         </nav>
       </header>
 
-      <main className="max-w-7xl w-full mx-auto p-4 sm:p-6 flex-1">
+      <main className="max-w-7xl w-full mx-auto p-3 sm:p-6 flex-1 min-w-0 overflow-x-hidden">
         {daysLeft !== null && daysLeft <= 5 && profile?.subscription_plan !== 'Basic' && (
-          <div className="mb-6 p-4 rounded-2xl bg-amber-100 border border-amber-400 text-amber-950 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm font-bold">
+          <div className="mb-6 p-4 rounded-2xl bg-amber-100 border border-amber-400 text-amber-950 flex flex-wrap items-center justify-between gap-3 min-w-0">
+            <div className="text-sm font-bold break-words">
               ⚠️ Abonamentul tău <span className="underline">{profile.subscription_plan}</span> expiră în {daysLeft === 0 ? 'mai puțin de 24 de ore' : `${daysLeft} zile`}!
             </div>
             <button onClick={() => navigateTo('subs')} className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">
@@ -3237,28 +3228,28 @@ export default function App() {
         )}
 
         {tab === 'dashboard' && (
-          <div className="space-y-6">
-            <div className="bg-slate-900 text-white rounded-2xl p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-              <div>
-                <h1 className="text-2xl font-black">Bun venit, {profile?.full_name || 'Arbitru'}!</h1>
-                <p className="text-slate-300 text-sm mt-1">
+          <div className="space-y-6 min-w-0">
+            <div className="bg-slate-900 text-white rounded-2xl p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 min-w-0">
+              <div className="min-w-0">
+                <h1 className="text-2xl font-black break-words">Bun venit, {profile?.full_name || 'Arbitru'}!</h1>
+                <p className="text-slate-300 text-sm mt-1 break-words">
                   Categorie: {profile?.category || 'Liga 4 / AJF'} • Experiență: <strong className="text-[#F5B800]">{totalXp} XP</strong> • Premii deblocate: <strong>{unlockedAwards.length}/{VIRTUAL_AWARDS.length}</strong>
                 </p>
               </div>
-              <button onClick={() => { navigateTo('quiz'); startQuiz(selectedTestNumber); }} className="px-5 py-3 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm">
+              <button onClick={() => { navigateTo('quiz'); startQuiz(selectedTestNumber); }} className="px-5 py-3 rounded-xl bg-[#F5B800] text-slate-900 font-bold text-sm shrink-0">
                 Începe {testPresets.find(t => Number(t.id) === Number(selectedTestNumber))?.label || 'Test 1'} (20 Întrebări)
               </button>
             </div>
             <div className="grid sm:grid-cols-3 gap-4">
-              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 min-w-0">
                 <div className="text-xs font-bold text-slate-500 uppercase">Lecții Finalizate</div>
                 <div className="text-3xl font-black text-[#16A34A] mt-1">{progressPct}%</div>
               </div>
-              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 min-w-0">
                 <div className="text-xs font-bold text-slate-500 uppercase">Media Testelor ({history.length})</div>
                 <div className="text-3xl font-black text-slate-900 mt-1">{avgScore} / 20</div>
               </div>
-              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 min-w-0">
                 <div className="text-xs font-bold text-slate-500 uppercase">Meciuri Înregistrate</div>
                 <div className="text-3xl font-black text-[#F5B800] mt-1">{matches.length}</div>
               </div>
@@ -3267,10 +3258,10 @@ export default function App() {
         )}
 
         {tab === 'lessons' && (
-          <div className="space-y-6">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
+          <div className="space-y-6 min-w-0">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <h2 className="font-black text-lg text-slate-900">Explorator Interactiv Legile Jocului (Legile 1–17)</h2>
                   <p className="text-xs text-slate-600">
                     Selectează o lege pentru a parcurge punctele detaliate, simularea animată și scenariul practic (+25 XP).
@@ -3305,7 +3296,7 @@ export default function App() {
               />
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4 min-w-0">
               <div>
                 <h2 className="font-black text-lg">Documente Oficiale — Legile Jocului & Ghiduri (PDF)</h2>
                 <p className="text-sm text-slate-500">Consultă și descarcă documentele oficiale încărcate de administrator.</p>
@@ -3314,8 +3305,8 @@ export default function App() {
                 <div className="grid sm:grid-cols-2 gap-3">
                   {lessons.filter(x => x.pdf_url).map(doc => (
                     <a key={doc.id || doc.pdf_url} href={doc.pdf_url} target="_blank" rel="noreferrer"
-                      className="p-3.5 rounded-xl bg-amber-50 hover:bg-[#F5B800] border border-amber-200 text-slate-900 font-bold text-sm flex items-center justify-between gap-2 transition">
-                      <span className="flex items-center gap-2 truncate">
+                      className="p-3.5 rounded-xl bg-amber-50 hover:bg-[#F5B800] border border-amber-200 text-slate-900 font-bold text-sm flex items-center justify-between gap-2 transition min-w-0">
+                      <span className="flex items-center gap-2 truncate min-w-0">
                         <FileText className="w-4 h-4 shrink-0 text-amber-700" />
                         <span className="truncate">{doc.title}</span>
                       </span>
@@ -3330,7 +3321,7 @@ export default function App() {
               )}
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 min-w-0">
               <span className="text-xs font-black uppercase text-slate-600">Filtrează lecțiile după lege:</span>
               <div className="flex flex-wrap gap-1.5">
                 <button
@@ -3366,17 +3357,17 @@ export default function App() {
 
                 if (isLocked) {
                   return (
-                    <div key={l.id} className="bg-slate-100/80 p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-500">
+                    <div key={l.id} className="bg-slate-100/80 p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-500 shrink-0">
                           <Lock className="w-4 h-4" />
                         </div>
-                        <div>
-                          <h3 className="font-bold text-sm text-slate-700">{l.title}</h3>
-                          <p className="text-xs text-slate-500">Lecție blocată pe planul Basic (primele 3 sunt gratuite) • Necesită Standard sau Premium</p>
+                        <div className="min-w-0">
+                          <h3 className="font-bold text-sm text-slate-700 break-words">{l.title}</h3>
+                          <p className="text-xs text-slate-500 break-words">Lecție blocată pe planul Basic (primele 3 sunt gratuite) • Necesită Standard sau Premium</p>
                         </div>
                       </div>
-                      <button onClick={() => navigateTo('subs')} className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs">
+                      <button onClick={() => navigateTo('subs')} className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs shrink-0">
                         Solicită acces
                       </button>
                     </div>
@@ -3384,10 +3375,10 @@ export default function App() {
                 }
 
                 return (
-                  <div key={l.id} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-3">
+                  <div key={l.id} className="bg-white p-6 rounded-2xl border border-slate-200 space-y-3 min-w-0">
                     <div className="flex flex-wrap justify-between items-start gap-3">
-                      <h3 className="font-bold text-lg text-slate-900">{l.title}</h3>
-                      <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-lg text-slate-900 break-words">{l.title}</h3>
+                      <div className="flex flex-wrap items-center gap-2">
                         {l.law_number >= 1 && l.law_number <= 17 && (
                           <button
                             type="button"
@@ -3403,7 +3394,7 @@ export default function App() {
                         </button>
                       </div>
                     </div>
-                    <p className="text-slate-700 text-sm leading-relaxed">{l.content}</p>
+                    <p className="text-slate-700 text-sm leading-relaxed break-words">{l.content}</p>
                     <textarea placeholder="Notițele tale personale (se salvează automat)..." value={notes[l.id] || ''}
                       onChange={e => saveNote(l.id, e.target.value)}
                       className="w-full p-3 rounded-xl border border-slate-200 text-xs bg-slate-50" rows={2} />
@@ -3415,7 +3406,7 @@ export default function App() {
         )}
 
         {tab === 'modules' && (
-          <div className="bg-[#F8F9FA] rounded-2xl p-4 sm:p-6 border border-[#E5E7EB] space-y-5">
+          <div className="bg-[#F8F9FA] rounded-2xl p-4 sm:p-6 border border-[#E5E7EB] space-y-5 min-w-0 max-w-full">
             {restrictedLaw1Notice ? (
               <div className="bg-[#FFFFFF] rounded-2xl border-2 border-[#FBBF24] p-6 sm:p-8 max-w-xl mx-auto text-center space-y-4 shadow-xs">
                 <div className="w-12 h-12 rounded-2xl bg-[#FEF3C7] text-[#0F172A] flex items-center justify-center mx-auto">
@@ -3495,12 +3486,12 @@ export default function App() {
               />
             ) : (
               <>
-                <div className="bg-[#FFFFFF] p-5 rounded-2xl border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
-                  <div>
+                <div className="bg-[#FFFFFF] p-5 rounded-2xl border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3 min-w-0">
+                  <div className="min-w-0">
                     <h2 className="font-black text-lg text-[#0F172A]">
                       Module de Pregătire IFAB (19 Module)
                     </h2>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-xs text-slate-600 break-words">
                       Plan activ: <strong className="uppercase">{normalizedPlan}</strong> •{' '}
                       {maxAllowedModules === 19
                         ? 'Ai acces la toate cele 19 module (inclusiv VAR 2026/27 și Modificările Esențiale 2026/27).'
@@ -3511,7 +3502,7 @@ export default function App() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -3535,13 +3526,13 @@ export default function App() {
                 </div>
 
                 {activeModule ? (
-                  <div className="bg-[#FFFFFF] p-6 rounded-2xl border border-[#E5E7EB] space-y-4">
+                  <div className="bg-[#FFFFFF] p-6 rounded-2xl border border-[#E5E7EB] space-y-4 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-xs font-black uppercase text-[#F59E0B]">
                           Modulul {activeModule.order_index} / 19
                         </span>
-                        <h3 className="font-black text-xl text-[#0F172A] mt-0.5">{activeModule.title}</h3>
+                        <h3 className="font-black text-xl text-[#0F172A] mt-0.5 break-words">{activeModule.title}</h3>
                       </div>
                       <button
                         type="button"
@@ -3558,7 +3549,7 @@ export default function App() {
                     </div>
                     <div className="space-y-3 text-sm text-slate-700 leading-relaxed">
                       {activeModule.content.split('\n').filter(p => p.trim() !== '').map((paragraph, pIdx) => (
-                        <p key={pIdx}>{paragraph}</p>
+                        <p key={pIdx} className="break-words">{paragraph}</p>
                       ))}
                     </div>
                   </div>
@@ -3581,7 +3572,7 @@ export default function App() {
                             setSelectedModule(mod);
                             setSelectedModuleNumber(mod.order_index);
                           }}
-                          className={`relative bg-[#FFFFFF] p-5 rounded-2xl border flex flex-col justify-between gap-3 cursor-pointer transition ${
+                          className={`relative bg-[#FFFFFF] p-5 rounded-2xl border flex flex-col justify-between gap-3 cursor-pointer transition min-w-0 ${
                             isSelected ? 'border-[#F5B800] ring-2 ring-[#FEF3C7]' : 'border-[#E5E7EB]'
                           }`}
                         >
@@ -3596,8 +3587,8 @@ export default function App() {
                                 </span>
                               )}
                             </div>
-                            <h3 className="font-black text-sm text-[#0F172A]">{mod.title}</h3>
-                            <p className="text-xs text-slate-600 line-clamp-2">{mod.content}</p>
+                            <h3 className="font-black text-sm text-[#0F172A] break-words">{mod.title}</h3>
+                            <p className="text-xs text-slate-600 line-clamp-2 break-words">{mod.content}</p>
                           </div>
 
                           {!isUnlocked ? (
@@ -3645,7 +3636,7 @@ export default function App() {
           <div
             onContextMenu={e => e.preventDefault()}
             onCopy={e => e.preventDefault()}
-            className="bg-white p-6 rounded-2xl border border-slate-200 select-none relative"
+            className="bg-white p-6 rounded-2xl border border-slate-200 select-none relative min-w-0 max-w-full"
           >
             {screenBlocked && quizActive && (
               <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-6 text-center">
@@ -3701,7 +3692,7 @@ export default function App() {
                     return (
                       <div
                         key={preset.id}
-                        className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3 transition ${
+                        className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3 transition min-w-0 ${
                           lockedByPlan
                             ? 'bg-slate-50 border-slate-200 opacity-85'
                             : isSelected
@@ -3709,20 +3700,20 @@ export default function App() {
                             : 'bg-white border-slate-200'
                         }`}
                       >
-                        <div className="space-y-1">
+                        <div className="space-y-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-black text-base text-slate-900">{preset.label}</span>
+                            <span className="font-black text-base text-slate-900 break-words">{preset.label}</span>
                             {lockedByPlan ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 shrink-0">
                                 <Lock className="w-3 h-3" /> {badgeLabel}
                               </span>
                             ) : (
-                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
                                 Disponibil
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-600">{preset.subtitle}</p>
+                          <p className="text-xs text-slate-600 break-words">{preset.subtitle}</p>
                         </div>
 
                         {lockedByPlan ? (
@@ -3754,7 +3745,7 @@ export default function App() {
 
             {quizActive && (
               <div className="space-y-6">
-                <div className="flex justify-between items-center bg-slate-900 text-white p-4 rounded-xl sticky top-20 z-10">
+                <div className="flex flex-wrap justify-between items-center gap-2 bg-slate-900 text-white p-4 rounded-xl sticky top-20 z-10">
                   <span className="font-bold text-sm">
                     {testPresets.find(t => Number(t.id) === Number(selectedTestNumber))?.label || `Test ${selectedTestNumber}`} • Întrebări răspunse: {Object.keys(answers).length} / 20
                   </span>
@@ -3763,12 +3754,12 @@ export default function App() {
                   </span>
                 </div>
                 {quizList.map((q, idx) => (
-                  <div key={idx} className="p-4 rounded-xl border border-slate-200 space-y-3">
-                    <div className="font-bold text-sm">{idx + 1}. {q.question_text}</div>
+                  <div key={idx} className="p-4 rounded-xl border border-slate-200 space-y-3 min-w-0">
+                    <div className="font-bold text-sm break-words">{idx + 1}. {q.question_text}</div>
                     <div className="grid sm:grid-cols-2 gap-2">
                       {q.options.map((opt, oIdx) => (
                         <button key={oIdx} onClick={() => setAnswers({ ...answers, [idx]: oIdx })}
-                          className={`p-3 rounded-xl text-left text-xs font-semibold border transition ${answers[idx] === oIdx ? 'bg-amber-50 border-[#F5B800] text-slate-900' : 'border-slate-200 hover:bg-slate-50'}`}>
+                          className={`p-3 rounded-xl text-left text-xs font-semibold border transition break-words ${answers[idx] === oIdx ? 'bg-amber-50 border-[#F5B800] text-slate-900' : 'border-slate-200 hover:bg-slate-50'}`}>
                           {opt}
                         </button>
                       ))}
@@ -3782,7 +3773,7 @@ export default function App() {
             {quizResult && (
               <div className="space-y-6">
                 <div className={`p-6 rounded-2xl text-white ${quizResult.passed ? 'bg-[#16A34A]' : 'bg-red-600'}`}>
-                  <div className="text-2xl font-black">
+                  <div className="text-2xl font-black break-words">
                     {quizResult.test_label || `Test ${selectedTestNumber}`} • {quizResult.passed ? 'ADMIS — Pregătit de promovare!' : 'RESPINS — Mai exersează!'}
                   </div>
                   <div className="text-sm mt-1">
@@ -3790,12 +3781,12 @@ export default function App() {
                   </div>
                 </div>
                 {quizList.map((q, idx) => (
-                  <div key={idx} className="p-4 rounded-xl border border-slate-200 text-xs space-y-1">
-                    <div className="font-bold text-sm">{idx + 1}. {q.question_text}</div>
-                    <div className={answers[idx] === q.correct_index ? 'text-[#16A34A] font-bold' : 'text-red-600 font-bold'}>
+                  <div key={idx} className="p-4 rounded-xl border border-slate-200 text-xs space-y-1 min-w-0">
+                    <div className="font-bold text-sm break-words">{idx + 1}. {q.question_text}</div>
+                    <div className={`break-words ${answers[idx] === q.correct_index ? 'text-[#16A34A] font-bold' : 'text-red-600 font-bold'}`}>
                       Răspunsul tău: {q.options[answers[idx]] || 'Neselectat'} | Corect: {q.options[q.correct_index]}
                     </div>
-                    <div className="text-slate-600">{q.explanation}</div>
+                    <div className="text-slate-600 break-words">{q.explanation}</div>
                   </div>
                 ))}
                 <div className="flex flex-wrap gap-3">
@@ -3812,8 +3803,8 @@ export default function App() {
         )}
 
         {tab === 'progress' && (
-          <div className="space-y-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+          <div className="space-y-6 min-w-0">
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-xs font-black uppercase tracking-wider text-amber-700">Experiență & Premii Virtuale</span>
@@ -3827,8 +3818,8 @@ export default function App() {
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex justify-between text-xs font-semibold text-slate-600">
-                  <span>
+                <div className="flex flex-wrap justify-between gap-2 text-xs font-semibold text-slate-600">
+                  <span className="break-words">
                     {nextAward
                       ? `Următorul premiu: ${nextAward.title} (${nextAward.xpRequired} XP)`
                       : 'Ai deblocat toate premiile virtuale disponibile!'}
@@ -3844,19 +3835,19 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
                   <div className="text-slate-500">Din Teste</div>
                   <div className="font-black text-base text-slate-900 mt-0.5">+{testXp} XP</div>
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
                   <div className="text-slate-500">Din Lecții</div>
                   <div className="font-black text-base text-slate-900 mt-0.5">+{lessonsXp} XP</div>
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
                   <div className="text-slate-500">Din Meciuri</div>
                   <div className="font-black text-base text-slate-900 mt-0.5">+{matchesXp} XP</div>
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
                   <div className="text-slate-500">Din Activitate & Chat</div>
                   <div className="font-black text-base text-slate-900 mt-0.5">+{modulesXp + chatXp + moduleBonusXp} XP</div>
                 </div>
@@ -3870,7 +3861,7 @@ export default function App() {
                 return (
                   <div
                     key={award.id}
-                    className={`p-5 rounded-2xl border-2 flex flex-col justify-between gap-3 transition ${
+                    className={`p-5 rounded-2xl border-2 flex flex-col justify-between gap-3 transition min-w-0 ${
                       earned
                         ? 'bg-amber-50/60 border-[#F5B800] shadow-sm'
                         : 'bg-white border-slate-200'
@@ -3889,8 +3880,8 @@ export default function App() {
                           <Lock className="w-4 h-4 text-slate-400 shrink-0" />
                         )}
                       </div>
-                      <div className="font-black text-sm text-slate-900">{award.title}</div>
-                      <p className="text-xs text-slate-600 leading-relaxed">{award.description}</p>
+                      <div className="font-black text-sm text-slate-900 break-words">{award.title}</div>
+                      <p className="text-xs text-slate-600 leading-relaxed break-words">{award.description}</p>
                     </div>
 
                     <div className="space-y-1.5 pt-2 border-t border-slate-100">
@@ -3913,7 +3904,7 @@ export default function App() {
             </div>
 
             {isPaid ? (
-              <div className="bg-gradient-to-br from-amber-50 via-white to-amber-50 p-6 rounded-2xl border-2 border-[#F5B800] space-y-4 shadow-sm">
+              <div className="bg-gradient-to-br from-amber-50 via-white to-amber-50 p-6 rounded-2xl border-2 border-[#F5B800] space-y-4 shadow-sm min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 pb-3">
                   <div>
                     <span className="text-[11px] font-black uppercase tracking-wider text-amber-800">IFAB Mentor • Certificat Oficial</span>
@@ -3929,8 +3920,8 @@ export default function App() {
                 </div>
                 <div className="py-2 space-y-2">
                   <p className="text-xs text-slate-600">Se acordă prezentul certificat digital virtual domnului / doamnei arbitru:</p>
-                  <div className="text-2xl font-black text-slate-950">{profile?.full_name || user?.email}</div>
-                  <p className="text-xs text-slate-700">
+                  <div className="text-2xl font-black text-slate-950 break-words">{profile?.full_name || user?.email}</div>
+                  <p className="text-xs text-slate-700 break-words">
                     Pentru parcurgerea programului de pregătire teoretică conform Legilor Jocului IFAB, cu{' '}
                     <strong>{history.filter(h => h.passed).length} teste promovate</strong>,{' '}
                     <strong>{totalXp} XP acumulați</strong> și{' '}
@@ -3943,7 +3934,7 @@ export default function App() {
                 </div>
               </div>
             ) : (
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 min-w-0">
                 <div>
                   <div className="font-bold text-sm text-slate-900">Certificat Digital Virtual cu numele tău</div>
                   <p className="text-xs text-slate-500">Treci la abonamentul Standard sau Premium pentru a-ți genera certificatul personalizat.</p>
@@ -3955,8 +3946,8 @@ export default function App() {
             )}
 
             {(profile?.subscription_plan === 'Premium' || isAdmin) ? (
-              <div className="bg-white p-6 rounded-2xl border border-emerald-300 space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="bg-white p-6 rounded-2xl border border-emerald-300 space-y-3 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-black text-base text-slate-900">Raport de Promovare (Exclusiv Premium)</h3>
                   <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-bold text-xs">
                     {history.length === 0
@@ -3967,26 +3958,26 @@ export default function App() {
                   </span>
                 </div>
                 <div className="grid sm:grid-cols-3 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
                     <div className="text-slate-500">Media generală la teste</div>
                     <div className="font-black text-lg text-slate-900 mt-0.5">
                       {history.length > 0 ? `${(history.reduce((acc, h) => acc + h.score, 0) / history.length).toFixed(1)} / 20` : '0 / 20'}
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
                     <div className="text-slate-500">Rata de promovare</div>
                     <div className="font-black text-lg text-emerald-700 mt-0.5">
                       {history.length > 0 ? `${Math.round((history.filter(h => h.passed).length / history.length) * 100)}%` : '0%'}
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
                     <div className="text-slate-500">Experiență meciuri</div>
                     <div className="font-black text-lg text-slate-900 mt-0.5">{matches.length} partide</div>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 min-w-0">
                 <div>
                   <div className="font-bold text-sm text-slate-900">Rapoarte de Promovare (Premium)</div>
                   <p className="text-xs text-slate-500">Disponibile exclusiv pentru membrii cu abonament Premium.</p>
@@ -3998,11 +3989,11 @@ export default function App() {
             )}
 
             {history.length > 0 && (
-              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 min-w-0">
                 <h3 className="font-bold text-sm mb-3">Istoric Teste Susținute (ultimele 10 zile)</h3>
                 <div className="space-y-2 text-xs">
                   {history.map((h, i) => (
-                    <div key={i} className="flex justify-between p-2.5 rounded-xl bg-slate-50">
+                    <div key={i} className="flex flex-wrap justify-between gap-2 p-2.5 rounded-xl bg-slate-50">
                       <span>
                         {h.test_label ? `${h.test_label} • ` : ''}
                         {new Date(h.completed_at).toLocaleDateString('ro-RO')}
@@ -4018,9 +4009,9 @@ export default function App() {
         )}
 
         {tab === 'matches' && (
-          <div className="space-y-6">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
+          <div className="space-y-6 min-w-0">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-4 min-w-0">
+              <div className="flex flex-wrap items-center gap-3">
                 <span className="text-sm font-bold">Asociație (FRF / CCA / AJF):</span>
                 <select value={selectedCounty} onChange={e => setSelectedCounty(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
                   {COUNTIES.map(c => <option key={c}>{c}</option>)}
@@ -4030,7 +4021,7 @@ export default function App() {
                 <RefreshCw className="w-4 h-4" /> Sincronizează Meciuri FRF / AJF
               </button>
             </div>
-            <form onSubmit={addMatch} className="bg-white p-5 rounded-2xl border border-slate-200 grid sm:grid-cols-6 gap-3">
+            <form onSubmit={addMatch} className="bg-white p-5 rounded-2xl border border-slate-200 grid sm:grid-cols-6 gap-3 min-w-0">
               <input type="date" value={newMatch.match_date} onChange={e => setNewMatch({ ...newMatch, match_date: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <input type="time" value={newMatch.match_time} onChange={e => setNewMatch({ ...newMatch, match_time: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <select value={newMatch.competition} onChange={e => setNewMatch({ ...newMatch, competition: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
@@ -4041,8 +4032,8 @@ export default function App() {
                 <option>Arbitru</option><option>Arbitru asistent</option><option>Observator</option>
               </select>
               <div className="flex gap-2">
-                <input type="number" placeholder="Barem (lei)" value={newMatch.fee} onChange={e => setNewMatch({ ...newMatch, fee: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-sm">Adaugă</button>
+                <input type="number" placeholder="Barem (lei)" value={newMatch.fee} onChange={e => setNewMatch({ ...newMatch, fee: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm min-w-0" />
+                <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-sm shrink-0">Adaugă</button>
               </div>
             </form>
             <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
@@ -4053,11 +4044,11 @@ export default function App() {
                 <tbody>
                   {matches.map((m, i) => (
                     <tr key={i} className="border-t border-slate-100">
-                      <td className="p-3">{m.match_date} {m.match_time}</td>
+                      <td className="p-3 whitespace-nowrap">{m.match_date} {m.match_time}</td>
                       <td className="p-3 font-semibold">{m.competition} ({m.county})</td>
                       <td className="p-3">{m.match_title}</td>
                       <td className="p-3">{m.role}</td>
-                      <td className="p-3 font-bold text-[#16A34A]">{m.fee} lei</td>
+                      <td className="p-3 font-bold text-[#16A34A] whitespace-nowrap">{m.fee} lei</td>
                     </tr>
                   ))}
                 </tbody>
@@ -4067,32 +4058,32 @@ export default function App() {
         )}
 
         {tab === 'chat' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-            <div className="flex gap-2">
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 min-w-0 max-w-full">
+            <div className="flex flex-wrap gap-2">
               {['general', 'analiza-faze', 'delegari-ajf'].map(ch => (
                 <button key={ch} onClick={() => setChatChannel(ch)} className={`px-3 py-1.5 rounded-xl text-xs font-bold ${chatChannel === ch ? 'bg-slate-900 text-white' : 'bg-slate-100'}`}>#{ch}</button>
               ))}
             </div>
             <div className="h-72 overflow-y-auto space-y-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
               {visibleChannelMessages.map((m, i) => (
-                <div key={getMessageKey(m) || i} className="bg-white p-2.5 rounded-xl border border-slate-100 text-xs">
+                <div key={getMessageKey(m) || i} className="bg-white p-2.5 rounded-xl border border-slate-100 text-xs break-words">
                   <span className="font-bold text-slate-900">{m.sender_name}: </span>
                   <span className="text-slate-700">{m.content}</span>
                 </div>
               ))}
               <div ref={messagesEndRef} />
             </div>
-            <form onSubmit={sendMessage} className="flex gap-2">
-              <input placeholder="Scrie un mesaj colegilor arbitri..." value={chatText} onChange={e => setChatText(e.target.value)} className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm" />
-              <button type="submit" className="px-5 py-2.5 rounded-xl bg-[#F5B800] font-bold text-sm flex items-center gap-1.5"><Send className="w-4 h-4" /> Trimite</button>
+            <form onSubmit={sendMessage} className="flex gap-2 min-w-0">
+              <input placeholder="Scrie un mesaj colegilor arbitri..." value={chatText} onChange={e => setChatText(e.target.value)} className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm min-w-0" />
+              <button type="submit" className="px-5 py-2.5 rounded-xl bg-[#F5B800] font-bold text-sm flex items-center gap-1.5 shrink-0"><Send className="w-4 h-4" /> Trimite</button>
             </form>
           </div>
         )}
 
         {tab === 'subs' && (
-          <div className="space-y-6">
+          <div className="space-y-6 min-w-0">
             {bankTransferNotice && (
-              <div className="bg-amber-50 border-2 border-[#F5B800] p-5 rounded-2xl space-y-2">
+              <div className="bg-amber-50 border-2 border-[#F5B800] p-5 rounded-2xl space-y-2 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-black uppercase text-amber-900">
                     Transfer Bancar Inițiat • Plan {bankTransferNotice.planName} {bankTransferNotice.planPrice ? `(${bankTransferNotice.planPrice})` : ''}
@@ -4105,13 +4096,13 @@ export default function App() {
                     Deschide Aplicația Bancară / Copiază IBAN
                   </button>
                 </div>
-                <p className="text-xs text-slate-800">
+                <p className="text-xs text-slate-800 break-all">
                   IBAN destinat: <strong className="font-mono text-sm select-all">{bankTransferNotice.iban}</strong>. Dacă aplicația bancară nu s-a deschis automat, copiază IBAN-ul de mai sus și finalizează transferul în aplicația ta bancară.
                 </p>
               </div>
             )}
 
-            <div className="bg-white p-6 rounded-2xl border-2 border-[#F5B800] space-y-3">
+            <div className="bg-white p-6 rounded-2xl border-2 border-[#F5B800] space-y-3 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-black text-lg">Suport Prioritar - Întreabă Mentorul IFAB</h3>
                 <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">Exclusiv Premium</span>
@@ -4131,7 +4122,7 @@ export default function App() {
                     <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
                       <div className="text-xs font-bold text-slate-500 uppercase">Conversația ta privată cu Mentorul (se șterge automat după 4 zile):</div>
                       {messages.filter(m => (m.channel === 'support' && m.user_id === user?.id) || m.channel === 'support-reply-' + user?.id).map((m, idx) => (
-                        <div key={getMessageKey(m) || idx} className={`p-3 rounded-xl text-xs space-y-1 ${m.channel.startsWith('support-reply-') ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-50 border border-slate-200'}`}>
+                        <div key={getMessageKey(m) || idx} className={`p-3 rounded-xl text-xs space-y-1 break-words ${m.channel.startsWith('support-reply-') ? 'bg-emerald-50 border border-emerald-200' : 'bg-slate-50 border border-slate-200'}`}>
                           <div className="font-bold text-slate-900">{m.sender_name} • <span className="font-normal text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span></div>
                           <p className="text-slate-800">{m.content}</p>
                         </div>
@@ -4141,7 +4132,7 @@ export default function App() {
                 </>
               ) : (
                 <p className="text-xs text-slate-500 flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5" /> Disponibil doar pentru abonații <strong>Premium</strong>. Trimite întrebări directe despre faze litigioase și primește răspuns dedicat.
+                  <Lock className="w-3.5 h-3.5 shrink-0" /> Disponibil doar pentru abonații <strong>Premium</strong>. Trimite întrebări directe despre faze litigioase și primește răspuns dedicat.
                 </p>
               )}
             </div>
@@ -4150,12 +4141,12 @@ export default function App() {
               {PLANS.map(p => {
                 const isCurrent = (profile?.subscription_plan || 'Basic') === p.name;
                 return (
-                  <div key={p.name} className={`bg-white p-6 rounded-2xl border-2 flex flex-col justify-between ${p.name === 'Standard' ? 'border-[#F5B800]' : 'border-slate-200'}`}>
+                  <div key={p.name} className={`bg-white p-6 rounded-2xl border-2 flex flex-col justify-between min-w-0 ${p.name === 'Standard' ? 'border-[#F5B800]' : 'border-slate-200'}`}>
                     <div>
                       <div className="text-lg font-black">{p.name}</div>
                       <div className="text-3xl font-black mt-2">{p.price} <span className="text-xs font-normal text-slate-500">{p.period}</span></div>
                       <ul className="mt-4 space-y-2 text-xs text-slate-700">
-                        {p.features.map((f, i) => <li key={i} className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-[#16A34A]" /> {f}</li>)}
+                        {p.features.map((f, i) => <li key={i} className="flex items-start gap-2"><CheckCircle className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" /> <span className="break-words">{f}</span></li>)}
                       </ul>
                     </div>
                     {isCurrent ? (
@@ -4185,31 +4176,31 @@ export default function App() {
         )}
 
         {tab === 'admin' && isAdmin && (
-          <div className="space-y-6">
+          <div className="space-y-6 min-w-0 max-w-full overflow-x-hidden">
             <div className="grid sm:grid-cols-4 gap-4">
-              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 min-w-0">
                 <div className="text-xs font-bold text-slate-500 uppercase">Total Arbitri</div>
                 <div className="text-2xl font-black text-slate-900 mt-1">{allUsers.length}</div>
               </div>
-              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 min-w-0">
                 <div className="text-xs font-bold text-slate-500 uppercase">Abonamente Standard</div>
                 <div className="text-2xl font-black text-amber-600 mt-1">
                   {allUsers.filter(u => u.subscription_plan === 'Standard' && u.role !== 'admin').length}
                 </div>
               </div>
-              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 min-w-0">
                 <div className="text-xs font-bold text-slate-500 uppercase">Abonamente Premium</div>
                 <div className="text-2xl font-black text-emerald-600 mt-1">
                   {allUsers.filter(u => u.subscription_plan === 'Premium' && u.role !== 'admin').length}
                 </div>
               </div>
-              <div className="bg-white p-5 rounded-2xl border border-slate-200">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 min-w-0">
                 <div className="text-xs font-bold text-slate-500 uppercase">Teste de 20 Întrebări</div>
                 <div className="text-2xl font-black text-slate-900 mt-1">{customTests.length}</div>
               </div>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 overflow-x-auto">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 overflow-x-auto min-w-0">
               <h3 className="font-bold">1. Gestiune Arbitri & Aprobare Abonamente Plătite</h3>
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-100 uppercase">
@@ -4249,16 +4240,16 @@ export default function App() {
               </table>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
               <h3 className="font-bold">2. Încarcă PDF Oficial Legile Jocului (Bucket: Pdfs)</h3>
-              <input type="file" accept="application/pdf" onChange={handlePdfUpload} className="text-sm" />
+              <input type="file" accept="application/pdf" onChange={handlePdfUpload} className="text-sm max-w-full" />
               {lessons.filter(x => x.pdf_url).length > 0 && (
                 <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
                   <div className="text-xs font-bold text-slate-500 uppercase">Documente PDF încărcate:</div>
                   {lessons.filter(x => x.pdf_url).map(doc => (
-                    <div key={doc.id || doc.pdf_url} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 text-xs">
+                    <div key={doc.id || doc.pdf_url} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 text-xs min-w-0">
                       <span className="font-semibold text-slate-800 truncate">{doc.title}</span>
-                      <button type="button" onClick={() => deletePdf(doc)} className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-600 text-red-700 hover:text-white font-bold transition">
+                      <button type="button" onClick={() => deletePdf(doc)} className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-600 text-red-700 hover:text-white font-bold transition shrink-0">
                         Șterge
                       </button>
                     </div>
@@ -4267,7 +4258,7 @@ export default function App() {
               )}
             </div>
 
-            <form onSubmit={addLessonAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+            <form onSubmit={addLessonAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
               <h3 className="font-bold">3. Adaugă Lecție Nouă</h3>
               <div className="grid sm:grid-cols-4 gap-2">
                 <input
@@ -4293,8 +4284,8 @@ export default function App() {
             </form>
 
             {editingLesson && (
-              <form onSubmit={saveEditedLesson} className="bg-amber-50 p-5 rounded-2xl border border-amber-300 space-y-3">
-                <h3 className="font-bold text-sm text-amber-950">Editează Lecția: {editingLesson.title}</h3>
+              <form onSubmit={saveEditedLesson} className="bg-amber-50 p-5 rounded-2xl border border-amber-300 space-y-3 min-w-0">
+                <h3 className="font-bold text-sm text-amber-950 break-words">Editează Lecția: {editingLesson.title}</h3>
                 <div className="grid sm:grid-cols-4 gap-2">
                   <input
                     type="number"
@@ -4326,12 +4317,12 @@ export default function App() {
               </form>
             )}
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
               <h3 className="font-bold">Gestiune Lecții Existente ({lessons.filter(l => !l.pdf_url).length})</h3>
               <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
                 {lessons.filter(l => !l.pdf_url).map(l => (
-                  <div key={l.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs">
-                    <div>
+                  <div key={l.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
+                    <div className="min-w-0 break-words">
                       <span className="font-bold text-amber-700">Legea {l.law_number} • </span>
                       <span className="font-semibold text-slate-900">{l.title}</span>
                     </div>
@@ -4356,7 +4347,7 @@ export default function App() {
               </div>
             </div>
 
-            <form onSubmit={addQuestionAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+            <form onSubmit={addQuestionAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
               <h3 className="font-bold">4. Adaugă Întrebare în Bancă</h3>
               <input required placeholder="Enunț întrebare" value={newQ.question_text} onChange={e => setNewQ({ ...newQ, question_text: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <div className="grid sm:grid-cols-2 gap-2">
@@ -4391,12 +4382,12 @@ export default function App() {
               <button type="submit" className="px-4 py-2 rounded-xl bg-[#16A34A] text-white font-bold text-xs">Adaugă Întrebarea</button>
             </form>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
               <h3 className="font-bold">Gestiune Întrebări Grilă ({questions.length})</h3>
               <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
                 {questions.map((q, idx) => (
-                  <div key={q.id || idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3 text-xs">
-                    <div>
+                  <div key={q.id || idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3 text-xs min-w-0">
+                    <div className="min-w-0 break-words">
                       <span className="font-bold text-amber-700">Legea {q.law_number} • </span>
                       <span className="font-semibold text-slate-800">{q.question_text}</span>
                     </div>
@@ -4414,10 +4405,9 @@ export default function App() {
               </div>
             </div>
 
-            {/* Gestiune Teste de 20 Întrebări (Creare, Editare, Ștergere, Varianta Corectă, Salvare Automată & Acces Abonamente) */}
-            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-5">
+            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-5 min-w-0 max-w-full">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                <div>
+                <div className="min-w-0">
                   <h3 className="font-black text-base text-slate-900">
                     Gestiune Teste de 20 de Întrebări (Creare, Editare, Ștergere & Salvare Automată)
                   </h3>
@@ -4439,7 +4429,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Lista testelor de 20 de întrebări existente */}
               <div className="space-y-2">
                 <div className="text-xs font-bold text-slate-500 uppercase">
                   Teste de 20 de întrebări configurate ({customTests.length}):
@@ -4451,18 +4440,18 @@ export default function App() {
                     return (
                       <div
                         key={ct.id}
-                        className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 text-xs ${
+                        className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 text-xs min-w-0 ${
                           isEditing ? 'bg-amber-50 border-[#F5B800]' : 'bg-slate-50 border-slate-200'
                         }`}
                       >
-                        <div className="space-y-1">
+                        <div className="space-y-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-black text-slate-900">{ct.label}</span>
-                            <span className="px-2 py-0.5 rounded-full bg-slate-900 text-[#F5B800] text-[10px] font-black">
+                            <span className="font-black text-slate-900 break-words">{ct.label}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-900 text-[#F5B800] text-[10px] font-black shrink-0">
                               Acces: {reqPlan}
                             </span>
                           </div>
-                          <p className="text-slate-600 line-clamp-2">{ct.subtitle}</p>
+                          <p className="text-slate-600 line-clamp-2 break-words">{ct.subtitle}</p>
                         </div>
                         <div className="flex items-center gap-2 pt-1">
                           <button
@@ -4486,10 +4475,9 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Editorul testului selectat (20 întrebări + varianta corectă + abonament + salvare automată) */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 min-w-0">
                 <div className="grid sm:grid-cols-4 gap-2.5">
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Număr Test</label>
                     <input
                       type="number"
@@ -4499,7 +4487,7 @@ export default function App() {
                       className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs"
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Titlu Test</label>
                     <input
                       value={draftTest.label}
@@ -4507,67 +4495,70 @@ export default function App() {
                       className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Descriere / Subtitlu</label>
+                  <div className="min-w-0">
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Abonament Necesar pentru Acces</label>
+                    <select
+                      value={draftTest.requiredPlan || 'Standard'}
+                      onChange={e => {
+                        const nextPlan = e.target.value;
+                        setDraftTest(prev => ({
+                          ...prev,
+                          requiredPlan: nextPlan,
+                          requiresPaid: nextPlan !== 'Basic'
+                        }));
+                      }}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                    >
+                      <option value="Basic">Basic (Gratuit)</option>
+                      <option value="Standard">Standard (Standard / Premium)</option>
+                      <option value="Premium">Premium (Doar Premium)</option>
+                    </select>
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Descriere scurtă</label>
                     <input
                       value={draftTest.subtitle}
                       onChange={e => setDraftTest(prev => ({ ...prev, subtitle: e.target.value }))}
                       className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Acces Abonament</label>
-                    <select
-                      value={draftTest.requiredPlan || 'Standard'}
-                      onChange={e => setDraftTest(prev => ({ ...prev, requiredPlan: e.target.value }))}
-                      className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
-                    >
-                      <option value="Basic">Basic (Gratuit)</option>
-                      <option value="Standard">Standard / Premium</option>
-                      <option value="Premium">Doar Premium</option>
-                    </select>
-                  </div>
                 </div>
 
-                {/* Selector rapid pentru oricare din cele 20 întrebări */}
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-700">
-                      Selectează întrebarea (1 – 20): Întrebarea #{activeDraftQuestionIdx + 1}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={fillDraftQuestionsFromBank}
-                      className="px-3 py-1 rounded-lg bg-white hover:bg-amber-50 border border-slate-300 text-xs font-bold text-slate-800"
-                    >
-                      Completează 20 întrebări din bancă
-                    </button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-1.5 max-w-full">
+                    {Array.from({ length: 20 }, (_, i) => i).map(qIdx => {
+                      const isActive = activeDraftQuestionIdx === qIdx;
+                      return (
+                        <button
+                          key={qIdx}
+                          type="button"
+                          onClick={() => setActiveDraftQuestionIdx(qIdx)}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition ${
+                            isActive
+                              ? 'bg-slate-900 text-[#F5B800]'
+                              : 'bg-white hover:bg-amber-50 border border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          Î{qIdx + 1}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {draftSlots.map((slot, qIdx) => (
-                      <button
-                        key={slot.id || qIdx}
-                        type="button"
-                        onClick={() => setActiveDraftQuestionIdx(qIdx)}
-                        className={`w-8 h-8 rounded-lg text-xs font-black transition ${
-                          activeDraftQuestionIdx === qIdx
-                            ? 'bg-slate-900 text-[#F5B800]'
-                            : 'bg-white border border-slate-200 text-slate-700 hover:bg-amber-50'
-                        }`}
-                      >
-                        {qIdx + 1}
-                      </button>
-                    ))}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={fillDraftQuestionsFromBank}
+                    className="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold text-xs"
+                  >
+                    Completează 20 întrebări din bancă
+                  </button>
                 </div>
 
-                {/* Formular editare întrebare curentă din cele 20 */}
-                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
+                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-black text-amber-800">
-                      Editare Întrebarea #{activeDraftQuestionIdx + 1} / 20
+                    <span className="text-xs font-black text-slate-900">
+                      Editare Întrebarea {activeDraftQuestionIdx + 1} / 20
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <label className="text-xs font-bold text-slate-600">Legea:</label>
                       <input
                         type="number"
@@ -4575,153 +4566,151 @@ export default function App() {
                         max={17}
                         value={currentDraftQ.law_number}
                         onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { law_number: Number(e.target.value) || 1 })}
-                        className="w-16 p-1.5 rounded-lg border border-slate-300 text-xs"
+                        className="w-16 p-1.5 rounded-lg border border-slate-300 text-xs font-bold"
                       />
                       <label className="text-xs font-bold text-slate-600">Varianta corectă:</label>
                       <select
                         value={currentDraftQ.correct_index}
                         onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { correct_index: Number(e.target.value) })}
-                        className="p-1.5 rounded-lg border border-emerald-400 bg-emerald-50 text-emerald-950 text-xs font-black"
+                        className="p-1.5 rounded-lg border border-slate-300 bg-emerald-50 text-emerald-950 text-xs font-black"
                       >
-                        <option value={0}>Varianta 1 (Index 0)</option>
-                        <option value={1}>Varianta 2 (Index 1)</option>
-                        <option value={2}>Varianta 3 (Index 2)</option>
-                        <option value={3}>Varianta 4 (Index 3)</option>
+                        <option value={0}>Varianta 0 (A)</option>
+                        <option value={1}>Varianta 1 (B)</option>
+                        <option value={2}>Varianta 2 (C)</option>
+                        <option value={3}>Varianta 3 (D)</option>
                       </select>
                     </div>
                   </div>
 
-                  <input
-                    placeholder="Enunțul întrebării..."
-                    value={currentDraftQ.question_text}
-                    onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { question_text: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold"
-                  />
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Enunț întrebare</label>
+                    <input
+                      value={currentDraftQ.question_text}
+                      onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { question_text: e.target.value })}
+                      placeholder={`Enunțul întrebării ${activeDraftQuestionIdx + 1}...`}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
 
                   <div className="grid sm:grid-cols-2 gap-2">
-                    {[0, 1, 2, 3].map(oIdx => (
-                      <div key={oIdx} className="flex items-center gap-2">
-                        <span className={`text-[11px] font-black px-2 py-1 rounded ${
-                          Number(currentDraftQ.correct_index) === oIdx
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-100 text-slate-700'
-                        }`}>
-                          V{oIdx + 1}
-                        </span>
+                    {[0, 1, 2, 3].map(optIdx => (
+                      <div key={optIdx} className="min-w-0">
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                          Varianta {optIdx} {Number(currentDraftQ.correct_index) === optIdx ? '• CORECTĂ' : ''}
+                        </label>
                         <input
-                          placeholder={`Varianta ${oIdx + 1}`}
-                          value={currentDraftQ.options[oIdx] || ''}
-                          onChange={e =>
+                          value={currentDraftQ.options?.[optIdx] || ''}
+                          onChange={e => {
+                            const val = e.target.value;
                             updateDraftQuestion(activeDraftQuestionIdx, prevQ => {
-                              const nextOpts = [...prevQ.options];
-                              nextOpts[oIdx] = e.target.value;
+                              const nextOpts = [...(prevQ.options || ['', '', '', ''])];
+                              nextOpts[optIdx] = val;
                               return { ...prevQ, options: nextOpts };
-                            })
-                          }
-                          className="flex-1 p-2 rounded-xl border border-slate-300 text-xs"
+                            });
+                          }}
+                          placeholder={`Varianta ${optIdx}...`}
+                          className={`w-full p-2.5 rounded-xl border text-xs ${
+                            Number(currentDraftQ.correct_index) === optIdx
+                              ? 'border-emerald-500 bg-emerald-50/40 font-semibold'
+                              : 'border-slate-300'
+                          }`}
                         />
                       </div>
                     ))}
                   </div>
 
-                  <input
-                    placeholder="Explicație regulamentară..."
-                    value={currentDraftQ.explanation || ''}
-                    onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { explanation: e.target.value })}
-                    className="w-full p-2 rounded-xl border border-slate-300 text-xs"
-                  />
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Explicație regulamentară</label>
+                    <input
+                      value={currentDraftQ.explanation}
+                      onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { explanation: e.target.value })}
+                      placeholder="Explicația răspunsului corect..."
+                      className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
 
-            <form onSubmit={addModuleAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
-              <h3 className="font-bold">Adaugă Modul Nou</h3>
-              <div className="grid sm:grid-cols-4 gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  placeholder="Ordine (1-19)"
-                  value={newModule.order_index}
-                  onChange={e => setNewModule({ ...newModule, order_index: e.target.value })}
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-                <input
-                  required
-                  placeholder="Titlu modul"
-                  value={newModule.title}
-                  onChange={e => setNewModule({ ...newModule, title: e.target.value })}
-                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-              </div>
-              <textarea
-                required
-                rows={3}
-                placeholder="Conținut modul..."
-                value={newModule.content}
-                onChange={e => setNewModule({ ...newModule, content: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs">
-                Salvează Modulul
-              </button>
-            </form>
-
-            {editingModule && (
-              <form onSubmit={saveEditedModule} className="bg-amber-50 p-5 rounded-2xl border border-amber-300 space-y-3">
-                <h3 className="font-bold text-sm text-amber-950">Editează Modulul: {editingModule.title}</h3>
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4 min-w-0 max-w-full">
+              <h3 className="font-bold">5. Gestiune Module (Adăugare, Editare, Ștergere)</h3>
+              <form onSubmit={addModuleAdmin} className="space-y-2.5">
                 <div className="grid sm:grid-cols-4 gap-2">
                   <input
                     type="number"
                     min={1}
                     required
-                    value={editingModule.order_index}
-                    onChange={e => setEditingModule({ ...editingModule, order_index: e.target.value })}
-                    className="px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
+                    placeholder="Ordine (ex. 1)"
+                    value={newModule.order_index}
+                    onChange={e => setNewModule({ ...newModule, order_index: e.target.value })}
+                    className="p-2.5 rounded-xl border border-slate-300 text-xs"
                   />
                   <input
                     required
-                    value={editingModule.title}
-                    onChange={e => setEditingModule({ ...editingModule, title: e.target.value })}
-                    className="sm:col-span-3 px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
+                    placeholder="Titlu modul..."
+                    value={newModule.title}
+                    onChange={e => setNewModule({ ...newModule, title: e.target.value })}
+                    className="sm:col-span-3 p-2.5 rounded-xl border border-slate-300 text-xs"
                   />
                 </div>
                 <textarea
                   required
-                  rows={4}
-                  value={editingModule.content}
-                  onChange={e => setEditingModule({ ...editingModule, content: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
+                  rows={3}
+                  placeholder="Conținutul modulului..."
+                  value={newModule.content}
+                  onChange={e => setNewModule({ ...newModule, content: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                 />
-                <div className="flex gap-2">
-                  <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Salvează</button>
-                  <button type="button" onClick={() => setEditingModule(null)} className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">Anulează</button>
-                </div>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs">
+                  + Adaugă modul
+                </button>
               </form>
-            )}
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
-              <h3 className="font-bold">Gestiune Module ({modulesList.length} în baza de date / 19 în catalog)</h3>
-              <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+              {editingModule && (
+                <form onSubmit={saveEditedModule} className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5 min-w-0">
+                  <div className="text-xs font-black text-amber-950 break-words">Editează modulul: {editingModule.title}</div>
+                  <div className="grid sm:grid-cols-4 gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      required
+                      value={editingModule.order_index}
+                      onChange={e => setEditingModule({ ...editingModule, order_index: e.target.value })}
+                      className="p-2 rounded-xl border border-amber-300 bg-white text-xs"
+                    />
+                    <input
+                      required
+                      value={editingModule.title}
+                      onChange={e => setEditingModule({ ...editingModule, title: e.target.value })}
+                      className="sm:col-span-3 p-2 rounded-xl border border-amber-300 bg-white text-xs"
+                    />
+                  </div>
+                  <textarea
+                    required
+                    rows={3}
+                    value={editingModule.content}
+                    onChange={e => setEditingModule({ ...editingModule, content: e.target.value })}
+                    className="w-full p-2 rounded-xl border border-amber-300 bg-white text-xs"
+                  />
+                  <div className="flex gap-2">
+                    <button type="submit" className="px-4 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">Salvează</button>
+                    <button type="button" onClick={() => setEditingModule(null)} className="px-4 py-1.5 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">Anulează</button>
+                  </div>
+                </form>
+              )}
+
+              <div className="space-y-2">
                 {modulesList.map(m => (
-                  <div key={m.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs">
-                    <div>
-                      <span className="font-bold text-amber-700">Modul {m.order_index} • </span>
-                      <span className="font-semibold text-slate-900">{m.title}</span>
+                  <div key={m.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
+                    <div className="min-w-0 break-words">
+                      <span className="font-black text-amber-700">#{m.order_index} • </span>
+                      <span className="font-bold text-slate-900">{m.title}</span>
                     </div>
                     <div className="flex gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setEditingModule(m)}
-                        className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold"
-                      >
+                      <button type="button" onClick={() => setEditingModule(m)} className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold">
                         Editează
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteModuleAdmin(m.id)}
-                        className="px-2.5 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold"
-                      >
+                      <button type="button" onClick={() => deleteModuleAdmin(m.id)} className="px-2.5 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold">
                         Șterge
                       </button>
                     </div>
@@ -4730,59 +4719,55 @@ export default function App() {
               </div>
             </div>
 
-            {/* Trimitere Emailuri Editabile către Utilizatori */}
-            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <Mail className="w-5 h-5 text-amber-600" />
-                  <div>
-                    <h3 className="font-black text-base text-slate-900">
-                      Trimite Email către Utilizatori (Știre, Important, Abonament, Lecție)
-                    </h3>
-                    <p className="text-xs text-slate-600">
-                      Alege tipul de email, editează fiecare secțiune a template-ului și previzualizează exact cum va arăta.
-                    </p>
-                  </div>
+            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-5 min-w-0 max-w-full overflow-x-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 min-w-0">
+                <div className="min-w-0">
+                  <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
+                    <Mail className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>6. Trimite Emailuri Personalizate către Utilizatori</span>
+                  </h3>
+                  <p className="text-xs text-slate-600 break-words">
+                    Alege tipul de email (Știre, Important, Abonament, Lecție), editează textul liber, alege destinatarii și previzualizează emailul.
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowAdminEmailPreview(prev => !prev)}
-                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs flex items-center gap-1.5"
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs flex items-center gap-1.5 shrink-0"
                 >
                   <Eye className="w-3.5 h-3.5" /> {showAdminEmailPreview ? 'Ascunde Previzualizarea' : 'Arată Previzualizarea'}
                 </button>
               </div>
 
-              {/* Butoane tip email */}
               <div className="flex flex-wrap gap-2">
-                {Object.values(ADMIN_EMAIL_PRESETS).map(preset => (
-                  <button
-                    key={preset.key}
-                    type="button"
-                    onClick={() => applyAdminEmailPreset(preset.key)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
-                      adminEmailType === preset.key
-                        ? 'bg-slate-900 text-[#F5B800]'
-                        : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200'
-                    }`}
-                  >
-                    {preset.badgeIcon} {preset.label}
-                  </button>
-                ))}
+                {Object.values(ADMIN_EMAIL_PRESETS).map(preset => {
+                  const active = adminEmailType === preset.key;
+                  return (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      onClick={() => applyAdminEmailPreset(preset.key)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
+                        active ? 'bg-[#F5B800] text-slate-950 shadow-xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {preset.badgeIcon} {preset.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              <form onSubmit={handleSendAdminCustomEmail} className="grid lg:grid-cols-12 gap-5">
-                <div className={`${showAdminEmailPreview ? 'lg:col-span-6' : 'lg:col-span-12'} space-y-3`}>
-                  {/* Destinatari */}
-                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <form onSubmit={handleSendAdminCustomEmail} className="grid lg:grid-cols-12 gap-5 min-w-0">
+                <div className={`${showAdminEmailPreview ? 'lg:col-span-6' : 'lg:col-span-12'} space-y-3 min-w-0`}>
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-700">Destinatari:</span>
-                      <div className="flex gap-1.5">
+                      <span className="text-xs font-black text-slate-800">Destinatari:</span>
+                      <div className="flex flex-wrap gap-1.5">
                         <button
                           type="button"
                           onClick={() => setAdminRecipientMode('selected')}
                           className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                            adminRecipientMode === 'selected' ? 'bg-[#F5B800] text-slate-950' : 'bg-white border border-slate-300 text-slate-700'
+                            adminRecipientMode === 'selected' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300 text-slate-700'
                           }`}
                         >
                           Utilizatori selectați ({selectedRecipientIds.length})
@@ -4791,7 +4776,7 @@ export default function App() {
                           type="button"
                           onClick={() => setAdminRecipientMode('all')}
                           className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                            adminRecipientMode === 'all' ? 'bg-[#F5B800] text-slate-950' : 'bg-white border border-slate-300 text-slate-700'
+                            adminRecipientMode === 'all' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300 text-slate-700'
                           }`}
                         >
                           Toți utilizatorii ({allUsers.length})
@@ -4800,115 +4785,118 @@ export default function App() {
                     </div>
 
                     {adminRecipientMode === 'selected' && (
-                      <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
-                        {allUsers.map(u => {
-                          const checked = selectedRecipientIds.includes(u.id);
-                          return (
-                            <label
-                              key={u.id}
-                              className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs cursor-pointer"
-                            >
-                              <span className="flex items-center gap-2 truncate">
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => toggleRecipientSelection(u.id)}
-                                />
-                                <span className="font-bold text-slate-900 truncate">{u.full_name || 'Arbitru'}</span>
-                                <span className="text-slate-500 truncate">({u.email})</span>
-                              </span>
-                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
-                                {u.subscription_plan || 'Basic'}
-                              </span>
-                            </label>
-                          );
-                        })}
+                      <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1 bg-white p-2.5 rounded-xl border border-slate-200">
+                        {allUsers.length === 0 ? (
+                          <p className="text-xs text-slate-500">Nu există utilizatori încărcați.</p>
+                        ) : (
+                          allUsers.map(u => {
+                            const checked = selectedRecipientIds.includes(u.id);
+                            return (
+                              <label
+                                key={u.id}
+                                className="flex items-center justify-between gap-2 p-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-xs min-w-0"
+                              >
+                                <span className="flex items-center gap-2 min-w-0 flex-1">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleRecipientSelection(u.id)}
+                                    className="rounded border-slate-300 shrink-0"
+                                  />
+                                  <span className="font-bold text-slate-900 truncate">{u.full_name || 'Arbitru'}</span>
+                                  <span className="text-slate-500 truncate">{u.email}</span>
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold shrink-0">
+                                  {u.subscription_plan || 'Basic'}
+                                </span>
+                              </label>
+                            );
+                          })
+                        )}
                       </div>
                     )}
                   </div>
 
-                  {/* Câmpuri editabile ale emailului */}
-                  <div className="grid sm:grid-cols-2 gap-2.5">
-                    <div>
+                  <div className="grid sm:grid-cols-2 gap-2.5 min-w-0">
+                    <div className="min-w-0">
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">Subiect Email</label>
                       <input
                         required
                         value={adminEmailForm.subject}
-                        onChange={e => setAdminEmailForm(prev => ({ ...prev, subject: e.target.value }))}
+                        onChange={e => setAdminEmailForm({ ...adminEmailForm, subject: e.target.value })}
                         className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">Titlu Principal (Heading)</label>
                       <input
                         required
                         value={adminEmailForm.heading}
-                        onChange={e => setAdminEmailForm(prev => ({ ...prev, heading: e.target.value }))}
+                        onChange={e => setAdminEmailForm({ ...adminEmailForm, heading: e.target.value })}
                         className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                       />
                     </div>
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Paragraf 1</label>
                     <textarea
                       rows={2}
-                      required
                       value={adminEmailForm.paragraph1}
-                      onChange={e => setAdminEmailForm(prev => ({ ...prev, paragraph1: e.target.value }))}
+                      onChange={e => setAdminEmailForm({ ...adminEmailForm, paragraph1: e.target.value })}
                       className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                     />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Paragraf 2</label>
                     <textarea
                       rows={2}
                       value={adminEmailForm.paragraph2}
-                      onChange={e => setAdminEmailForm(prev => ({ ...prev, paragraph2: e.target.value }))}
+                      onChange={e => setAdminEmailForm({ ...adminEmailForm, paragraph2: e.target.value })}
                       className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                     />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Caseta Evidențiată (Callout)</label>
                     <input
                       value={adminEmailForm.calloutText}
-                      onChange={e => setAdminEmailForm(prev => ({ ...prev, calloutText: e.target.value }))}
+                      onChange={e => setAdminEmailForm({ ...adminEmailForm, calloutText: e.target.value })}
                       className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                     />
                   </div>
 
-                  <div className="grid sm:grid-cols-2 gap-2.5">
-                    <div>
+                  <div className="grid sm:grid-cols-2 gap-2.5 min-w-0">
+                    <div className="min-w-0">
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">Text Buton CTA</label>
                       <input
                         value={adminEmailForm.ctaText}
-                        onChange={e => setAdminEmailForm(prev => ({ ...prev, ctaText: e.target.value }))}
+                        onChange={e => setAdminEmailForm({ ...adminEmailForm, ctaText: e.target.value })}
                         className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">Link Buton CTA</label>
                       <input
                         value={adminEmailForm.ctaUrl}
-                        onChange={e => setAdminEmailForm(prev => ({ ...prev, ctaUrl: e.target.value }))}
+                        onChange={e => setAdminEmailForm({ ...adminEmailForm, ctaUrl: e.target.value })}
                         className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                       />
                     </div>
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">Notă Finală</label>
                     <input
                       value={adminEmailForm.secondaryNote}
-                      onChange={e => setAdminEmailForm(prev => ({ ...prev, secondaryNote: e.target.value }))}
+                      onChange={e => setAdminEmailForm({ ...adminEmailForm, secondaryNote: e.target.value })}
                       className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                     />
                   </div>
 
                   {adminEmailFeedback && (
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-bold">
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-950 break-words">
                       {adminEmailFeedback}
                     </div>
                   )}
@@ -4916,59 +4904,74 @@ export default function App() {
                   <button
                     type="submit"
                     disabled={sendingAdminEmail}
-                    className="w-full py-3 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition disabled:opacity-60"
+                    className="w-full py-3 rounded-xl bg-[#F5B800] hover:bg-amber-500 disabled:opacity-60 text-slate-950 font-black text-xs flex items-center justify-center gap-2 transition"
                   >
                     <Send className="w-4 h-4" />
-                    {sendingAdminEmail ? 'Se trimite emailul...' : `Trimite Email (${adminEmailForm.label || adminEmailType})`}
+                    {sendingAdminEmail
+                      ? 'Se trimite emailul...'
+                      : `Trimite Email (${adminEmailForm.label || adminEmailType})`}
                   </button>
                 </div>
 
                 {showAdminEmailPreview && (
-                  <div className="lg:col-span-6">
+                  <div className="lg:col-span-6 min-w-0">
                     <div className="text-xs font-bold text-slate-500 uppercase mb-2">
-                      Previzualizare Live Email
+                      Previzualizare Live Email HTML:
                     </div>
-                    <div className="rounded-2xl border border-slate-200 overflow-hidden bg-[#eef1f5] p-2 max-h-[620px] overflow-y-auto">
-                      <div dangerouslySetInnerHTML={{ __html: previewEmailHtml }} />
+                    <div className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-100 p-2 sm:p-3 max-h-[640px] overflow-y-auto min-w-0">
+                      <iframe
+                        title="Previzualizare Email IFAB Mentor"
+                        srcDoc={previewEmailHtml}
+                        className="w-full min-h-[560px] border-0 rounded-xl bg-white"
+                      />
                     </div>
                   </div>
                 )}
               </form>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-3">
-              <h3 className="font-bold text-base flex items-center gap-2">
-                <span>⭐ Mesaje Suport Prioritar (Premium)</span>
-                <span className="text-xs bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full">
-                  {messages.filter(m => m.channel === 'support').length}
-                </span>
-              </h3>
-              <p className="text-xs text-slate-500">Răspunsurile tale sunt private și vizibile doar pentru membrul respectiv (se șterg automat după 4 zile).</p>
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
+              <h3 className="font-bold">7. Mesaje Suport Prioritar (Membri Premium)</h3>
               {messages.filter(m => m.channel === 'support').length === 0 ? (
-                <p className="text-xs text-slate-400 italic">Nu există întrebări de suport prioritar momentan.</p>
+                <p className="text-xs text-slate-500">Niciun mesaj de suport prioritar momentan.</p>
               ) : (
                 <div className="space-y-3">
-                  {messages.filter(m => m.channel === 'support').map((m, idx) => (
-                    <div key={getMessageKey(m) || idx} className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200 space-y-2">
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="font-bold text-slate-900">{m.sender_name}</span>
-                        <span className="text-slate-400">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
+                  {messages.filter(m => m.channel === 'support').map((m, i) => {
+                    const userReplies = messages.filter(r => r.channel === 'support-reply-' + m.user_id);
+                    return (
+                      <div key={getMessageKey(m) || i} className="p-4 rounded-xl bg-amber-50/60 border border-amber-200 text-xs space-y-2.5 min-w-0">
+                        <div className="flex flex-wrap justify-between gap-2 font-bold text-slate-900">
+                          <span className="break-words">{m.sender_name}</span>
+                          <span className="text-slate-500 font-normal">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
+                        </div>
+                        <p className="text-slate-800 leading-relaxed break-words">{m.content}</p>
+                        {userReplies.length > 0 && (
+                          <div className="pl-3 border-l-2 border-emerald-500 space-y-1">
+                            {userReplies.map((rep, rIdx) => (
+                              <div key={getMessageKey(rep) || rIdx} className="text-emerald-900 bg-emerald-50 p-2 rounded-lg break-words">
+                                <strong>Răspuns trimis:</strong> {rep.content}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        <div className="flex gap-2 pt-1 min-w-0">
+                          <input
+                            placeholder="Scrie răspunsul privat pentru acest membru..."
+                            value={replyTexts[i] || ''}
+                            onChange={e => setReplyTexts({ ...replyTexts, [i]: e.target.value })}
+                            className="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs min-w-0"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => replyPrioritySupport(m.user_id, i)}
+                            className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs shrink-0"
+                          >
+                            Răspunde
+                          </button>
+                        </div>
                       </div>
-                      <p className="text-xs text-slate-800 whitespace-pre-wrap">{m.content}</p>
-                      <div className="flex gap-2 pt-1">
-                        <input
-                          placeholder="Scrie răspunsul privat pentru acest arbitru..."
-                          value={replyTexts[idx] || ''}
-                          onChange={e => setReplyTexts({ ...replyTexts, [idx]: e.target.value })}
-                          className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                        />
-                        <button type="button" onClick={() => replyPrioritySupport(m.user_id, idx)}
-                          className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs">
-                          Răspunde privat
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
