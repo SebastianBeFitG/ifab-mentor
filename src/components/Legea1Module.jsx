@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import Legea1Exercitii from './Legea1Exercitii';
 import {
   Play, Pause, RotateCcw, ChevronRight, Layers, Target,
   CheckCircle, XCircle, Award, Ruler, Compass, Sparkles
@@ -254,7 +255,7 @@ export default function Legea1Module({
     setViewedCards(prev => (prev.includes(FLASHCARDS[nextIdx].id) ? prev : [...prev, FLASHCARDS[nextIdx].id]));
   };
 
-  const isGoal = ballPos >= 62;
+  const isGoal = ballPos >= 56;
 
   const currentQuestion = MINI_QUIZ[qIndex];
   const chosenOption = selectedAnswers[qIndex];
@@ -750,7 +751,7 @@ export default function Legea1Module({
             </text>
 
             {(() => {
-              const cx = 70 + (ballPos / 100) * 420;
+              const cx = 72 + (ballPos / 100) * 420;
               const r = 22;
               return (
                 <g>
@@ -798,7 +799,7 @@ export default function Legea1Module({
           </div>
         </div>
       </section>
-
+<Legea1Exercitii />
       <section className="bg-[#FFFFFF] rounded-2xl border border-[#E5E7EB] p-5 sm:p-6 space-y-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3.5">
           <div className="flex items-center gap-2.5">
