@@ -90,7 +90,7 @@ export async function enableDeviceNotifications(userId) {
   };
 }
 
-export async function showDeviceNotification({ title, body, url = '/#chat', tag = 'ifab-chat' }) {
+export async function showDeviceNotification({ title, body, url = '/', tag = 'ifab-mentor' }) {
   if (!isPushSupported() || Notification.permission !== 'granted') return;
 
   const options = {
@@ -117,4 +117,44 @@ export async function showDeviceNotification({ title, body, url = '/#chat', tag 
   } catch {
     // ignoră dacă este blocat de dispozitiv
   }
+}
+
+export async function createAdminNotification({
+  title,
+  body,
+  targetType,
+  targetUserIds,
+  adminUserId
+}) {
+  const payload = {
+    title: title.trim(),
+    body: body.trim(),
+    target_type: targetType,
+    target_user_ids: targetType === 'all' ? [] : targetUserIds,
+    created_by: adminUserId || null
+  };
+
+  const { data, error } = await supabase
+    .from('notifications')
+    .insert(payload)
+    .select()
+    .single();
+
+  if (error) return { ok: false, error: error.message, data: null };
+
+  if (supabase?.functions?.invoke) {
+    supabase.functions
+      .invoke('send-push-notification', {
+        body: {
+          notificationId: data.id,
+          title: payload.title,
+          body: payload.body,
+          targetType: payload.target_type,
+          targetUserIds: payload.target_user_ids
+        }
+      })
+      .catch(() => {});
+  }
+
+  return { ok: true, error: null, data };
 }
