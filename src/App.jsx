@@ -4522,12 +4522,8 @@ export default function App() {
                     className="w-full p-2 rounded-xl border border-amber-300 bg-white text-xs"
                   />
                   <div className="flex gap-2">
-                    <button type="submit" className="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">
-                      Salvează modificările
-                    </button>
-                    <button type="button" onClick={() => setEditingModule(null)} className="px-3.5 py-1.5 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">
-                      Anulează
-                    </button>
+                    <button type="submit" className="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">Salvează</button>
+                    <button type="button" onClick={() => setEditingModule(null)} className="px-3.5 py-1.5 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">Anulează</button>
                   </div>
                 </form>
               )}
@@ -4537,7 +4533,7 @@ export default function App() {
                   <div key={m.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
                     <div className="min-w-0 break-words">
                       <span className="font-bold text-amber-700">#{m.order_index} • </span>
-                      <span className="font-semibold text-slate-900">{m.title}</span>
+                      <span className="font-bold text-slate-900">{m.title}</span>
                     </div>
                     <div className="flex gap-1.5 shrink-0">
                       <button
@@ -4560,32 +4556,25 @@ export default function App() {
               </div>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-4 min-w-0 max-w-full">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-bold text-base">Mesaje Suport Prioritar (Exclusiv Premium)</h3>
-                <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-900">
-                  {messages.filter(m => m.channel === 'support').length} întrebări
-                </span>
+            <div className="bg-white p-5 rounded-2xl border-2 border-amber-300 space-y-3 min-w-0">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-sm">6. Mesaje Suport Prioritar (de la membrii Premium)</h3>
+                <span className="text-xs text-slate-500">Se șterg automat după 4 zile</span>
               </div>
               {messages.filter(m => m.channel === 'support').length === 0 ? (
                 <p className="text-xs text-slate-500">Nu există întrebări de suport prioritar în ultimele 4 zile.</p>
               ) : (
                 <div className="space-y-3">
                   {messages.filter(m => m.channel === 'support').map((m, idx) => (
-                    <div key={getMessageKey(m) || idx} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 min-w-0">
-                      <div className="flex flex-wrap justify-between gap-1 text-xs">
+                    <div key={getMessageKey(m) || idx} className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200 space-y-2.5 text-xs min-w-0">
+                      <div className="flex flex-wrap justify-between gap-2">
                         <span className="font-bold text-slate-900 break-words">{m.sender_name}</span>
                         <span className="text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
                       </div>
-                      <p className="text-sm text-slate-800 whitespace-pre-line break-words">{m.content}</p>
-                      {messages.filter(r => r.channel === 'support-reply-' + m.user_id).map((r, rIdx) => (
-                        <div key={getMessageKey(r) || rIdx} className="ml-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs break-words">
-                          <span className="font-bold text-emerald-900">{r.sender_name}: </span>
-                          <span className="text-slate-800">{r.content}</span>
-                        </div>
-                      ))}
-                      <div className="flex gap-2 pt-1 min-w-0">
+                      <p className="text-slate-800 whitespace-pre-wrap break-words">{m.content}</p>
+                      <div className="flex flex-col sm:flex-row gap-2 pt-1">
                         <input
+                          type="text"
                           placeholder="Scrie răspunsul privat pentru acest membru..."
                           value={replyTexts[idx] || ''}
                           onChange={e => setReplyTexts({ ...replyTexts, [idx]: e.target.value })}
@@ -4596,7 +4585,7 @@ export default function App() {
                           onClick={() => replyPrioritySupport(m.user_id, idx)}
                           className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shrink-0"
                         >
-                          Răspunde
+                          Trimite răspuns
                         </button>
                       </div>
                     </div>
@@ -4608,16 +4597,13 @@ export default function App() {
         )}
       </main>
 
-      <footer className="bg-white border-t border-slate-200 py-5 px-4 text-center text-xs text-slate-500 space-y-2">
-        <div className="flex justify-center"><Logo /></div>
-        <div>IFAB Mentor • Platformă independentă de pregătire teoretică pentru arbitrii de fotbal</div>
-        <div className="flex flex-wrap justify-center gap-4 font-semibold text-slate-700">
-          <button type="button" onClick={() => navigateTo('dashboard')} className="hover:text-[#F5B800]">Panou Arbitru</button>
-          <button type="button" onClick={() => navigateTo('lessons')} className="hover:text-[#F5B800]">Legile Jocului</button>
-          <button type="button" onClick={() => navigateTo('quiz')} className="hover:text-[#F5B800]">Test 30 Min</button>
-          <button type="button" onClick={() => navigateTo('subs')} className="hover:text-[#F5B800]">Abonamente</button>
+      <footer className="lg:hidden bg-white border-t border-slate-200 mt-auto">
+        <div className="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 text-center sm:text-left">
+          <div className="break-words">
+            IFAB Mentor • Platformă independentă de pregătire teoretică pentru arbitrii de fotbal
+          </div>
+          <div>© 2026 IFAB Mentor. Toate drepturile rezervate.</div>
         </div>
-        <div className="text-[11px] text-slate-400">© {new Date().getFullYear()} IFAB Mentor. Toate drepturile rezervate.</div>
       </footer>
     </div>
   );
