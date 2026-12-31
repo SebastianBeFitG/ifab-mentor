@@ -1795,10 +1795,16 @@ function InteractiveLawExplorer({ lawNumber, onEarnXp, completedIds, onBack, onG
 
 function UniversalFooter() {
   return (
-    <footer className="w-full bg-slate-900 text-slate-200 border-t border-slate-800 px-4 py-4 mt-auto">
+    <footer className="w-full bg-slate-900 text-slate-300 border-t border-slate-800 px-4 py-3.5 mt-auto">
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-center sm:text-left">
-        <span>IFAB Mentor • Aplicație</span>
-        <span>Toate drepturile rezervate.</span>
+        <span>
+          <strong className="font-bold text-white">IFAB</strong>
+          <strong className="font-bold text-[#F5B800]">Mentor</strong>
+          <span className="font-semibold text-white"> - Aplicatie Educațională</span>
+        </span>
+        <span className="text-slate-400">
+          •(c) <strong className="font-semibold text-slate-200">Toate Drepturile Rezervate 2027</strong>
+        </span>
       </div>
     </footer>
   );
