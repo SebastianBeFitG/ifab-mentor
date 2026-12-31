@@ -1803,7 +1803,7 @@ function UniversalFooter() {
           <span className="font-semibold text-white"> - Aplicatie Educațională</span>
         </span>
         <span className="text-slate-400">
-          •(c) <strong className="font-semibold text-slate-200">Toate Drepturile Rezervate 2027</strong>
+          © <strong className="font-semibold text-slate-200">2027 Toate Drepturile Rezervate</strong>
         </span>
       </div>
     </footer>
