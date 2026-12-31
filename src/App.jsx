@@ -7,13 +7,6 @@ import {
 import { supabase, PDF_BUCKET } from './supabase';
 import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './data';
 import Legea1Module from './components/Legea1Module';
-import {
-  enableDeviceNotifications,
-  showDeviceNotification,
-  createAdminNotification,
-  getNotificationPermissionStatus,
-  registerServiceWorker
-} from './notificationsClient';
 
 const CUSTOM_TESTS_STORAGE_KEY = 'ifab_mentor_custom_tests_v1';
 const WEB3FORMS_ACCESS_KEY = '15fb2e80-ff00-4c5f-8b54-ff49bfaa58f7';
@@ -66,6 +59,7 @@ function buildBrandEmailHtml({
     <tr>
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px; background-color:#ffffff; border-radius:14px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,0.12);">
+          <!-- HEADER IDENTIC CU MODELUL -->
           <tr>
             <td style="background-color:#111317; padding:18px 24px; border-bottom:4px solid #facc15;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
@@ -85,6 +79,7 @@ function buildBrandEmailHtml({
             </td>
           </tr>
 
+          <!-- CORP EMAIL -->
           <tr>
             <td style="padding:26px 28px 20px 28px; text-align:left; background-color:#ffffff;">
               <div style="text-align:center; margin-bottom:14px;">
@@ -136,6 +131,7 @@ function buildBrandEmailHtml({
             </td>
           </tr>
 
+          <!-- FOOTER IDENTIC CU MODELUL -->
           <tr>
             <td style="background-color:#111317; padding:16px 24px; border-top:4px solid #facc15;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
@@ -237,6 +233,56 @@ function redirectToBankingAppWithIban(iban = BANK_IBAN, planName = '', amountLab
       window.location.href = revolutUrl;
     }
   }
+}
+
+async function triggerDeviceNotification({ title, body, targetTab = 'chat', channel = 'general', tag = 'ifab-mentor-notif' }) {
+  if (typeof window === 'undefined') return;
+  try {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const options = {
+        body: String(body || ''),
+        icon: BRAND_LOGO_URL,
+        badge: BRAND_LOGO_URL,
+        tag,
+        renotify: true,
+        data: { targetTab, channel }
+      };
+
+      if ('serviceWorker' in navigator && navigator.serviceWorker.ready) {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg?.showNotification) {
+          await reg.showNotification(String(title || 'IFAB Mentor'), options);
+          return;
+        }
+      }
+
+      const notif = new Notification(String(title || 'IFAB Mentor'), options);
+      notif.onclick = () => {
+        window.focus();
+        if (typeof window.__ifabOpenNotificationTarget === 'function') {
+          window.__ifabOpenNotificationTarget(targetTab, channel);
+        }
+        notif.close();
+      };
+    }
+  } catch {
+    // fallback silențios dacă dispozitivul/browserul blochează notificările native
+  }
+}
+
+function isAdminNotificationChannel(ch = '') {
+  return String(ch || '').startsWith('admin-notif');
+}
+
+function isAdminNotificationForUser(msg, currentUserId) {
+  if (!msg || !currentUserId) return false;
+  const ch = String(msg.channel || '');
+  if (ch === 'admin-notif-all') return true;
+  if (ch === `admin-notif-user-${currentUserId}`) return true;
+  if (ch === 'admin-notif' && Array.isArray(msg.target_user_ids)) {
+    return msg.target_user_ids.includes(currentUserId);
+  }
+  return false;
 }
 
 function buildTwentyQuestionSlots(existingQuestions = [], fallbackPool = SEED_QUESTIONS) {
@@ -1836,19 +1882,16 @@ export default function App() {
 
   const [bankTransferNotice, setBankTransferNotice] = useState(null);
 
-  // Notificări utilizator + notificări pe telefon/tabletă/PC + trimitere notificări din Admin
-  const [notificationsList, setNotificationsList] = useState([]);
-  const [readNotificationIds, setReadNotificationIds] = useState([]);
-  const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
-  const [notifPermission, setNotifPermission] = useState(() => getNotificationPermissionStatus());
-  const [notifStatusMsg, setNotifStatusMsg] = useState('');
-
-  const [notifTargetType, setNotifTargetType] = useState('all'); // 'all' | 'single' | 'selected'
-  const [notifSingleUserId, setNotifSingleUserId] = useState('');
-  const [notifSelectedUserIds, setNotifSelectedUserIds] = useState([]);
-  const [notifTitle, setNotifTitle] = useState('');
-  const [notifBody, setNotifBody] = useState('');
-  const [notifSending, setNotifSending] = useState(false);
+  // Stări pentru notificări (telefon / tabletă / PC + chat + notificări admin către 1 / mai mulți / toți)
+  const [deviceNotifPermission, setDeviceNotifPermission] = useState(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
+  );
+  const [adminNotifTitle, setAdminNotifTitle] = useState('');
+  const [adminNotifBody, setAdminNotifBody] = useState('');
+  const [adminNotifScope, setAdminNotifScope] = useState('all'); // 'single' | 'multiple' | 'all'
+  const [adminSelectedUserIds, setAdminSelectedUserIds] = useState([]);
+  const [adminNotifStatus, setAdminNotifStatus] = useState('');
+  const [adminNotifSending, setAdminNotifSending] = useState(false);
 
   const messagesEndRef = useRef(null);
   const tabRef = useRef(tab);
@@ -2086,7 +2129,7 @@ export default function App() {
   const modulesXp = (activeModule ? 1 : 0) * 20;
   const matchesXp = matches.length * 45;
   const ownChatMessagesCount = messages.filter(
-    m => m.user_id === user?.id && !m.channel?.startsWith('support')
+    m => m.user_id === user?.id && !m.channel?.startsWith('support') && !isAdminNotificationChannel(m.channel)
   ).length;
   const chatXp = Math.min(ownChatMessagesCount * 8, 120);
 
@@ -2233,6 +2276,47 @@ export default function App() {
     }
   }
 
+  async function requestDeviceNotificationPermission() {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      alert('Dispozitivul sau browserul actual nu suportă notificările native.');
+      return;
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      setDeviceNotifPermission(perm);
+      if (perm === 'granted') {
+        await triggerDeviceNotification({
+          title: 'IFAB Mentor • Notificări Activate',
+          body: 'Vei primi notificări pe telefon, tabletă și PC pentru mesaje noi și anunțuri de la admin.',
+          targetTab: 'chat',
+          channel: 'general',
+          tag: 'ifab-notif-enabled'
+        });
+      }
+    } catch {
+      // ignoră erorile la solicitarea permisiunii
+    }
+  }
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.__ifabOpenNotificationTarget = (targetTab, channel) => {
+      if (channel && !isAdminNotificationChannel(channel) && !String(channel).startsWith('support')) {
+        setChatChannel(channel);
+      }
+      if (targetTab) {
+        setTab(targetTab);
+        if (targetTab === 'chat') setChatPopup(null);
+        if (window.location.hash !== '#' + targetTab) {
+          window.history.pushState({ tab: targetTab }, '', '#' + targetTab);
+        }
+      }
+    };
+    return () => {
+      delete window.__ifabOpenNotificationTarget;
+    };
+  }, []);
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) loadUserData(session.user);
@@ -2260,21 +2344,52 @@ export default function App() {
           if (!incoming) return;
           setMessages(prev => mergeUniqueMessages(prev, [incoming]));
 
-          const isPrivateSupport = incoming.channel?.startsWith('support-reply-') || incoming.channel === 'support';
-          const isFromOtherUser = incoming.user_id && incoming.user_id !== userIdRef.current;
+          const currentUid = userIdRef.current;
+          const isFromOtherUser = incoming.user_id && incoming.user_id !== currentUid;
 
-          if (!isPrivateSupport && isFromOtherUser && tabRef.current !== 'chat') {
-            setChatPopup({
-              id: incoming.id || Date.now(),
-              sender: incoming.sender_name || 'Arbitru',
+          if (isAdminNotificationChannel(incoming.channel)) {
+            if (isAdminNotificationForUser(incoming, currentUid)) {
+              const notifTitle = incoming.sender_name || 'Notificare Admin • IFAB Mentor';
+              const notifBody = incoming.content || '';
+              if (tabRef.current !== 'chat') {
+                setChatPopup({
+                  id: incoming.id || Date.now(),
+                  sender: notifTitle,
+                  channel: incoming.channel,
+                  content: notifBody,
+                  targetTab: 'dashboard',
+                  isAdminAlert: true
+                });
+              }
+              triggerDeviceNotification({
+                title: notifTitle,
+                body: notifBody,
+                targetTab: 'dashboard',
+                channel: incoming.channel,
+                tag: `ifab-admin-${incoming.id || Date.now()}`
+              });
+            }
+            return;
+          }
+
+          const isPrivateSupport = incoming.channel?.startsWith('support-reply-') || incoming.channel === 'support';
+          if (!isPrivateSupport && isFromOtherUser) {
+            if (tabRef.current !== 'chat') {
+              setChatPopup({
+                id: incoming.id || Date.now(),
+                sender: incoming.sender_name || 'Arbitru',
+                channel: incoming.channel || 'general',
+                content: incoming.content || '',
+                targetTab: 'chat',
+                isAdminAlert: false
+              });
+            }
+            triggerDeviceNotification({
+              title: `Mesaj nou în #${incoming.channel || 'general'} • ${incoming.sender_name || 'Arbitru'}`,
+              body: incoming.content || '',
+              targetTab: 'chat',
               channel: incoming.channel || 'general',
-              content: incoming.content || ''
-            });
-            showDeviceNotification({
-              title: `Chat #${incoming.channel || 'general'} • ${incoming.sender_name || 'Arbitru'}`,
-              body: incoming.content || 'Mesaj nou pe chat',
-              url: '/#chat',
-              tag: `chat-${incoming.id || Date.now()}`
+              tag: `ifab-chat-${incoming.channel || 'general'}`
             });
           }
         }
@@ -2287,47 +2402,8 @@ export default function App() {
   }, [user]);
 
   useEffect(() => {
-    if (!user || !supabase?.channel) return;
-
-    const notifChannel = supabase
-      .channel('ifab-mentor-admin-notifications-live')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'notifications' },
-        (payload) => {
-          const incoming = payload?.new;
-          if (!incoming) return;
-          const isTargeted =
-            incoming.target_type === 'all' ||
-            (Array.isArray(incoming.target_user_ids) && incoming.target_user_ids.includes(user.id));
-
-          if (!isTargeted) return;
-
-          setNotificationsList(prev => {
-            if (prev.some(item => item.id === incoming.id)) return prev;
-            return [incoming, ...prev];
-          });
-
-          if (incoming.created_by !== user.id) {
-            showDeviceNotification({
-              title: incoming.title || 'Notificare IFAB Mentor',
-              body: incoming.body || '',
-              url: '/#dashboard',
-              tag: `admin-notif-${incoming.id}`
-            });
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(notifChannel);
-    };
-  }, [user]);
-
-  useEffect(() => {
     if (!chatPopup) return;
-    const timer = setTimeout(() => setChatPopup(null), 6000);
+    const timer = setTimeout(() => setChatPopup(null), 6500);
     return () => clearTimeout(timer);
   }, [chatPopup]);
 
@@ -2391,9 +2467,7 @@ export default function App() {
         const { data: usersList } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
         if (usersList) {
           setAllUsers(usersList);
-          if (usersList.length > 0) {
-            setNotifSingleUserId(prev => prev || usersList[0].id);
-          }
+          setAdminSelectedUserIds(prev => (prev.length > 0 ? prev : usersList.map(item => item.id).filter(Boolean)));
         }
       }
     }
@@ -2447,116 +2521,6 @@ export default function App() {
 
     const { data: dbMsgs } = await supabase.from('messages').select('*').order('created_at', { ascending: true });
     if (dbMsgs) setMessages(prev => mergeUniqueMessages(prev, dbMsgs));
-
-    try {
-      const { data: dbNotifs } = await supabase
-        .from('notifications')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(50);
-
-      if (Array.isArray(dbNotifs)) {
-        const forCurrentUser = dbNotifs.filter(
-          n =>
-            n.target_type === 'all' ||
-            (Array.isArray(n.target_user_ids) && n.target_user_ids.includes(u.id))
-        );
-        setNotificationsList(forCurrentUser);
-      }
-
-      const { data: dbReads } = await supabase
-        .from('notification_reads')
-        .select('notification_id')
-        .eq('user_id', u.id);
-
-      if (Array.isArray(dbReads)) {
-        setReadNotificationIds(dbReads.map(r => r.notification_id));
-      }
-    } catch {
-      // ignoră dacă tabelele nu au fost încă create
-    }
-
-    registerServiceWorker();
-    if (getNotificationPermissionStatus() === 'granted') {
-      enableDeviceNotifications(u.id).catch(() => {});
-    }
-  }
-
-  async function handleEnableNotificationsClick() {
-    const res = await enableDeviceNotifications(user?.id);
-    setNotifPermission(res.permission);
-    setNotifStatusMsg(res.message);
-    if (res.ok) {
-      showDeviceNotification({
-        title: 'IFAB Mentor',
-        body: 'Notificările pe acest dispozitiv au fost activate!',
-        url: '/#chat',
-        tag: 'ifab-enabled'
-      });
-    }
-  }
-
-  async function markNotificationAsRead(notifId) {
-    if (!notifId || !user) return;
-    if (!readNotificationIds.includes(notifId)) {
-      setReadNotificationIds(prev => [...prev, notifId]);
-      try {
-        await supabase
-          .from('notification_reads')
-          .upsert({ notification_id: notifId, user_id: user.id }, { onConflict: 'notification_id,user_id' });
-      } catch {
-        // ignoră
-      }
-    }
-  }
-
-  function toggleSelectedUser(userId) {
-    setNotifSelectedUserIds(prev =>
-      prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
-    );
-  }
-
-  async function handleSendAdminNotification(e) {
-    e.preventDefault();
-    if (!notifTitle.trim() || !notifBody.trim()) {
-      return alert('Completează titlul și mesajul notificării.');
-    }
-
-    let finalUserIds = [];
-    if (notifTargetType === 'single') {
-      const chosenId = notifSingleUserId || allUsers[0]?.id;
-      if (!chosenId) return alert('Selectează un utilizator.');
-      finalUserIds = [chosenId];
-    } else if (notifTargetType === 'selected') {
-      if (notifSelectedUserIds.length === 0) {
-        return alert('Selectează cel puțin un utilizator.');
-      }
-      finalUserIds = notifSelectedUserIds;
-    }
-
-    setNotifSending(true);
-    const res = await createAdminNotification({
-      title: notifTitle,
-      body: notifBody,
-      targetType: notifTargetType,
-      targetUserIds: finalUserIds,
-      adminUserId: user?.id
-    });
-    setNotifSending(false);
-
-    if (!res.ok) {
-      return alert('Eroare la trimiterea notificării: ' + res.error);
-    }
-
-    setNotifTitle('');
-    setNotifBody('');
-    const targetLabel =
-      notifTargetType === 'all'
-        ? 'toți utilizatorii'
-        : notifTargetType === 'single'
-        ? '1 utilizator selectat'
-        : `${finalUserIds.length} utilizatori selectați`;
-    alert(`Notificarea a fost trimisă către ${targetLabel}!`);
   }
 
   async function toggleLessonDone(id) {
@@ -2799,6 +2763,95 @@ export default function App() {
         );
       }
     }
+  }
+
+  function toggleAdminTargetUser(targetId) {
+    setAdminSelectedUserIds(prev =>
+      prev.includes(targetId) ? prev.filter(id => id !== targetId) : [...prev, targetId]
+    );
+  }
+
+  async function handleSendAdminNotification(e) {
+    e.preventDefault();
+    if (!isAdmin) return;
+    const cleanTitle = adminNotifTitle.trim() || 'Notificare Oficială • IFAB Mentor';
+    const cleanBody = adminNotifBody.trim();
+    if (!cleanBody) {
+      setAdminNotifStatus('Introdu mesajul notificării înainte de trimitere.');
+      return;
+    }
+
+    let recipients = [];
+    if (adminNotifScope === 'all') {
+      recipients = allUsers.filter(u => u?.id);
+    } else if (adminNotifScope === 'single') {
+      const firstId = adminSelectedUserIds[0] || allUsers[0]?.id;
+      recipients = allUsers.filter(u => u?.id === firstId);
+    } else {
+      recipients = allUsers.filter(u => u?.id && adminSelectedUserIds.includes(u.id));
+    }
+
+    if (adminNotifScope !== 'all' && recipients.length === 0) {
+      setAdminNotifStatus('Selectează cel puțin un utilizator pentru notificare.');
+      return;
+    }
+
+    setAdminNotifSending(true);
+    setAdminNotifStatus('');
+
+    const nowIso = new Date().toISOString();
+    const payloadRows = adminNotifScope === 'all'
+      ? [{
+          user_id: user?.id,
+          sender_name: cleanTitle,
+          channel: 'admin-notif-all',
+          content: cleanBody,
+          created_at: nowIso
+        }]
+      : recipients.map(rec => ({
+          user_id: user?.id,
+          sender_name: cleanTitle,
+          channel: `admin-notif-user-${rec.id}`,
+          content: cleanBody,
+          created_at: nowIso
+        }));
+
+    setMessages(prev => mergeUniqueMessages(prev, payloadRows));
+
+    if (user && supabase?.from) {
+      try {
+        const { data: insertedRows } = await supabase
+          .from('messages')
+          .insert(payloadRows)
+          .select();
+        if (Array.isArray(insertedRows) && insertedRows.length > 0) {
+          setMessages(prev => mergeUniqueMessages(prev, insertedRows));
+        }
+      } catch {
+        // păstrează notificările în starea locală
+      }
+    }
+
+    if (
+      adminNotifScope === 'all' ||
+      recipients.some(r => r.id === user?.id)
+    ) {
+      await triggerDeviceNotification({
+        title: cleanTitle,
+        body: cleanBody,
+        targetTab: 'dashboard',
+        channel: adminNotifScope === 'all' ? 'admin-notif-all' : `admin-notif-user-${user?.id}`,
+        tag: `ifab-admin-send-${Date.now()}`
+      });
+    }
+
+    setAdminNotifBody('');
+    setAdminNotifSending(false);
+    setAdminNotifStatus(
+      adminNotifScope === 'all'
+        ? `Notificarea „${cleanTitle}” a fost trimisă către TOȚI utilizatorii (${allUsers.length} conturi).`
+        : `Notificarea „${cleanTitle}” a fost trimisă către ${recipients.length} ${recipients.length === 1 ? 'utilizator' : 'utilizatori'}.`
+    );
   }
 
   async function sendPrioritySupport(e) {
@@ -3054,7 +3107,6 @@ export default function App() {
 
   const navigateTo = (tabId) => {
     setTab(tabId);
-    setNotifDropdownOpen(false);
     if (tabId === 'chat') setChatPopup(null);
     if (window.location.hash !== '#' + tabId) {
       window.history.pushState({ tab: tabId }, '', '#' + tabId);
@@ -3152,6 +3204,7 @@ export default function App() {
   ];
 
   const visibleChannelMessages = messages.filter(m => m.channel === chatChannel);
+  const receivedAdminNotifications = messages.filter(m => isAdminNotificationForUser(m, user?.id));
   const filteredLessons = lessons.filter(l => {
     if (l.pdf_url) return false;
     if (selectedLawFilter === 'all') return true;
@@ -3160,15 +3213,14 @@ export default function App() {
 
   const draftSlots = buildTwentyQuestionSlots(draftTest.questions, questions);
   const currentDraftQ = draftSlots[activeDraftQuestionIdx] || draftSlots[0];
-  const unreadNotificationsCount = notificationsList.filter(n => !readNotificationIds.includes(n.id)).length;
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col overflow-x-hidden max-w-full">
-      {chatPopup && tab !== 'chat' && (
+      {chatPopup && (
         <div className="fixed bottom-4 right-4 z-50 max-w-sm w-[calc(100%-2rem)] bg-slate-900 text-white p-4 rounded-2xl shadow-2xl border border-amber-400/60 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-black text-[#F5B800]">
-              Mesaj nou în #{chatPopup.channel}
+              {chatPopup.isAdminAlert ? '🔔 Notificare de la Admin' : `Mesaj nou în #${chatPopup.channel}`}
             </span>
             <button
               type="button"
@@ -3184,12 +3236,14 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setChatChannel(chatPopup.channel);
-                navigateTo('chat');
+                if (!chatPopup.isAdminAlert && chatPopup.channel) {
+                  setChatChannel(chatPopup.channel);
+                }
+                navigateTo(chatPopup.targetTab || 'chat');
               }}
               className="px-3 py-1.5 rounded-xl bg-[#F5B800] text-slate-950 font-black text-xs"
             >
-              Deschide Chat
+              {chatPopup.isAdminAlert ? 'Vezi Notificările' : 'Deschide Chat'}
             </button>
           </div>
         </div>
@@ -3205,93 +3259,16 @@ export default function App() {
             <span className="text-xs font-black px-3 py-1 rounded-full bg-slate-900 text-[#F5B800] whitespace-nowrap">
               {totalXp} XP
             </span>
-
-            {notifPermission !== 'granted' && notifPermission !== 'unsupported' && (
+            {deviceNotifPermission !== 'unsupported' && deviceNotifPermission !== 'granted' && (
               <button
                 type="button"
-                onClick={handleEnableNotificationsClick}
-                className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 hover:bg-[#F5B800] text-slate-900 transition whitespace-nowrap"
+                onClick={requestDeviceNotificationPermission}
+                className="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 hover:bg-amber-100 border border-slate-300 text-slate-800 flex items-center gap-1 whitespace-nowrap"
+                title="Activează notificările pe telefon, tabletă și PC"
               >
-                Activează notificări
+                <Bell className="w-3.5 h-3.5 text-amber-600" /> Activează Notificări
               </button>
             )}
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setNotifDropdownOpen(prev => !prev)}
-                aria-label="Notificări"
-                className="p-2 rounded-xl bg-slate-100 hover:bg-amber-100 text-slate-700 relative transition shrink-0"
-              >
-                <Bell className="w-4 h-4" />
-                {unreadNotificationsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center">
-                    {unreadNotificationsCount}
-                  </span>
-                )}
-              </button>
-
-              {notifDropdownOpen && (
-                <div className="fixed sm:absolute right-3 sm:right-0 mt-2 w-[calc(100vw-1.5rem)] sm:w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 z-50 space-y-3">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                    <span className="font-black text-xs text-slate-900">Notificări ({notificationsList.length})</span>
-                    <div className="flex items-center gap-2">
-                      {notifPermission !== 'granted' && notifPermission !== 'unsupported' && (
-                        <button
-                          type="button"
-                          onClick={handleEnableNotificationsClick}
-                          className="text-[11px] font-bold text-amber-700 hover:underline"
-                        >
-                          Activează pe dispozitiv
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setNotifDropdownOpen(false)}
-                        className="text-xs text-slate-400 hover:text-slate-700 font-bold"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </div>
-
-                  {notifStatusMsg && (
-                    <div className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-lg">
-                      {notifStatusMsg}
-                    </div>
-                  )}
-
-                  <div className="max-h-64 overflow-y-auto space-y-2">
-                    {notificationsList.length === 0 ? (
-                      <p className="text-xs text-slate-500 py-4 text-center">Nu ai notificări noi.</p>
-                    ) : (
-                      notificationsList.map(n => {
-                        const isRead = readNotificationIds.includes(n.id);
-                        return (
-                          <div
-                            key={n.id}
-                            onClick={() => markNotificationAsRead(n.id)}
-                            className={`p-3 rounded-xl border text-xs cursor-pointer transition space-y-1 ${
-                              isRead ? 'bg-slate-50 border-slate-100 text-slate-600' : 'bg-amber-50/70 border-amber-300 text-slate-900'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-black break-words">{n.title}</span>
-                              {!isRead && <span className="w-2 h-2 rounded-full bg-[#F5B800] shrink-0" />}
-                            </div>
-                            <p className="text-slate-700 break-words">{n.body}</p>
-                            <div className="text-[10px] text-slate-400">
-                              {new Date(n.created_at).toLocaleString('ro-RO')}
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
             <span className="text-sm font-semibold text-slate-700 hidden sm:inline truncate max-w-[180px]">{profile?.full_name || user.email}</span>
             <button onClick={() => supabase.auth.signOut()} className="p-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 shrink-0">
               <LogOut className="w-4 h-4" />
@@ -3350,6 +3327,36 @@ export default function App() {
                 <div className="text-3xl font-black text-[#F5B800] mt-1">{matches.length}</div>
               </div>
             </div>
+
+            {receivedAdminNotifications.length > 0 && (
+              <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-3 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-black text-base text-slate-900 flex items-center gap-2">
+                    <Bell className="w-4 h-4 text-amber-600" /> Notificări de la Admin ({receivedAdminNotifications.length})
+                  </h2>
+                  {deviceNotifPermission !== 'granted' && deviceNotifPermission !== 'unsupported' && (
+                    <button
+                      type="button"
+                      onClick={requestDeviceNotificationPermission}
+                      className="px-3 py-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold text-xs"
+                    >
+                      Activează alerte pe Telefon / Tabletă / PC
+                    </button>
+                  )}
+                </div>
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {receivedAdminNotifications.slice().reverse().map((n, idx) => (
+                    <div key={getMessageKey(n) || idx} className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1 text-xs min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-black text-slate-900 break-words">{n.sender_name || 'Notificare Admin'}</span>
+                        <span className="text-slate-500">{new Date(n.created_at).toLocaleString('ro-RO')}</span>
+                      </div>
+                      <p className="text-slate-800 whitespace-pre-wrap break-words">{n.content}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -4161,13 +4168,13 @@ export default function App() {
                   <button key={ch} onClick={() => setChatChannel(ch)} className={`px-3 py-1.5 rounded-xl text-xs font-bold ${chatChannel === ch ? 'bg-slate-900 text-white' : 'bg-slate-100'}`}>#{ch}</button>
                 ))}
               </div>
-              {notifPermission !== 'granted' && notifPermission !== 'unsupported' && (
+              {deviceNotifPermission !== 'unsupported' && deviceNotifPermission !== 'granted' && (
                 <button
                   type="button"
-                  onClick={handleEnableNotificationsClick}
-                  className="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-[#F5B800] text-slate-900 font-bold text-xs transition"
+                  onClick={requestDeviceNotificationPermission}
+                  className="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold text-xs flex items-center gap-1.5"
                 >
-                  Activează notificări la mesaje
+                  <Bell className="w-3.5 h-3.5 text-amber-700" /> Activează Notificări Dispozitiv
                 </button>
               )}
             </div>
@@ -4307,97 +4314,91 @@ export default function App() {
               </div>
             </div>
 
-            <form onSubmit={handleSendAdminNotification} className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-4 min-w-0">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-black text-sm text-slate-900">
-                  Trimite Notificări Către Utilizatori (Unul, Mai Mulți sau Toți)
-                </h3>
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950">
-                  Notificări Aplicație & Dispozitiv
-                </span>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {[
-                  { id: 'all', label: `Toți utilizatorii (${allUsers.length})` },
-                  { id: 'single', label: 'Un singur utilizator' },
-                  { id: 'selected', label: `Mai mulți utilizatori (${notifSelectedUserIds.length} selectați)` }
-                ].map(opt => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setNotifTargetType(opt.id)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
-                      notifTargetType === opt.id
-                        ? 'bg-slate-900 text-[#F5B800]'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              {notifTargetType === 'single' && (
+            <form onSubmit={handleSendAdminNotification} className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-4 min-w-0 max-w-full">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
+                  <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
+                    <Bell className="w-4 h-4 text-amber-600" /> Trimite Notificare către Utilizatori (Telefon / Tabletă / PC)
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    Alege dacă trimiți notificarea unui singur utilizator, mai multor utilizatori selectați sau tuturor utilizatorilor.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: 'single', label: 'Un singur utilizator' },
+                    { id: 'multiple', label: 'Mai mulți utilizatori' },
+                    { id: 'all', label: 'Toți utilizatorii' }
+                  ].map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setAdminNotifScope(opt.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition ${
+                        adminNotifScope === opt.id ? 'bg-slate-900 text-[#F5B800]' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {adminNotifScope === 'single' && (
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 mb-1">Selectează utilizatorul:</label>
                   <select
-                    value={notifSingleUserId || allUsers[0]?.id || ''}
-                    onChange={e => setNotifSingleUserId(e.target.value)}
+                    value={adminSelectedUserIds[0] || allUsers[0]?.id || ''}
+                    onChange={e => setAdminSelectedUserIds(e.target.value ? [e.target.value] : [])}
                     className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
                   >
                     {allUsers.map(u => (
                       <option key={u.id} value={u.id}>
-                        {u.full_name || 'Arbitru'} — {u.email} ({u.subscription_plan || 'Basic'})
+                        {u.full_name || u.email} ({u.email}) — Plan: {u.subscription_plan || 'Basic'}
                       </option>
                     ))}
                   </select>
                 </div>
               )}
 
-              {notifTargetType === 'selected' && (
-                <div className="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-700">Bifează utilizatorii destinatari:</span>
+              {adminNotifScope === 'multiple' && (
+                <div className="space-y-2 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-slate-700">
+                      Selectați ({adminSelectedUserIds.length} / {allUsers.length}):
+                    </span>
                     <div className="flex gap-2">
                       <button
                         type="button"
-                        onClick={() => setNotifSelectedUserIds(allUsers.map(u => u.id))}
-                        className="text-amber-700 font-bold hover:underline"
+                        onClick={() => setAdminSelectedUserIds(allUsers.map(u => u.id).filter(Boolean))}
+                        className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-950 font-bold"
                       >
                         Selectează toți
                       </button>
                       <button
                         type="button"
-                        onClick={() => setNotifSelectedUserIds([])}
-                        className="text-slate-500 font-bold hover:underline"
+                        onClick={() => setAdminSelectedUserIds([])}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold"
                       >
-                        Golește
+                        Deselectează
                       </button>
                     </div>
                   </div>
-                  <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                  <div className="max-h-40 overflow-y-auto p-3 rounded-xl bg-slate-50 border border-slate-200 grid sm:grid-cols-2 gap-2">
                     {allUsers.map(u => {
-                      const checked = notifSelectedUserIds.includes(u.id);
+                      const checked = adminSelectedUserIds.includes(u.id);
                       return (
                         <label
                           key={u.id}
-                          className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs cursor-pointer"
+                          className="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs cursor-pointer min-w-0"
                         >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleSelectedUser(u.id)}
-                              className="rounded border-slate-300"
-                            />
-                            <span className="font-semibold text-slate-900 truncate">
-                              {u.full_name || 'Arbitru'} ({u.email})
-                            </span>
-                          </span>
-                          <span className="text-[11px] font-bold text-amber-700 shrink-0">
-                            {u.subscription_plan || 'Basic'}
-                          </span>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleAdminTargetUser(u.id)}
+                            className="rounded border-slate-300 shrink-0"
+                          />
+                          <span className="font-semibold text-slate-800 truncate">{u.full_name || u.email}</span>
                         </label>
                       );
                     })}
@@ -4405,30 +4406,41 @@ export default function App() {
                 </div>
               )}
 
-              <input
-                required
-                placeholder="Titlul notificării (ex. Test nou IFAB disponibil sau Ședință arbitri)"
-                value={notifTitle}
-                onChange={e => setNotifTitle(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
+              <div className="grid sm:grid-cols-3 gap-3 min-w-0">
+                <input
+                  placeholder="Titlu notificare (ex. Anunț Examen / Delegări)"
+                  value={adminNotifTitle}
+                  onChange={e => setAdminNotifTitle(e.target.value)}
+                  className="p-2.5 rounded-xl border border-slate-300 text-xs"
+                />
+                <input
+                  required
+                  placeholder="Textul notificării trimise pe telefon, tabletă și PC..."
+                  value={adminNotifBody}
+                  onChange={e => setAdminNotifBody(e.target.value)}
+                  className="sm:col-span-2 p-2.5 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
 
-              <textarea
-                required
-                rows={3}
-                placeholder="Scrie mesajul notificării..."
-                value={notifBody}
-                onChange={e => setNotifBody(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
-              />
-
-              <button
-                type="submit"
-                disabled={notifSending}
-                className="px-5 py-2.5 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs transition disabled:opacity-60"
-              >
-                {notifSending ? 'Se trimite...' : 'Trimite Notificarea'}
-              </button>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="submit"
+                  disabled={adminNotifSending}
+                  className="px-5 py-2.5 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-2"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {adminNotifSending
+                    ? 'Se trimite...'
+                    : adminNotifScope === 'all'
+                    ? 'Trimite la toți utilizatorii'
+                    : adminNotifScope === 'single'
+                    ? 'Trimite utilizatorului selectat'
+                    : `Trimite către ${adminSelectedUserIds.length} utilizatori`}
+                </button>
+                {adminNotifStatus && (
+                  <span className="text-xs font-bold text-emerald-700 break-words">{adminNotifStatus}</span>
+                )}
+              </div>
             </form>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 overflow-x-auto min-w-0">
@@ -4579,53 +4591,31 @@ export default function App() {
             </div>
 
             <form onSubmit={addQuestionAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
-              <h3 className="font-bold">4. Adaugă Întrebare în Bancă</h3>
-              <input required placeholder="Enunț întrebare" value={newQ.question_text} onChange={e => setNewQ({ ...newQ, question_text: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+              <h3 className="font-bold">4. Adaugă Întrebare în Banca de Teste</h3>
+              <input required placeholder="Enunțul întrebării..." value={newQ.question_text} onChange={e => setNewQ({ ...newQ, question_text: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               <div className="grid sm:grid-cols-2 gap-2">
-                <input required placeholder="Varianta 0" value={newQ.o0} onChange={e => setNewQ({ ...newQ, o0: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                <input required placeholder="Varianta 1" value={newQ.o1} onChange={e => setNewQ({ ...newQ, o1: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                <input required placeholder="Varianta 2" value={newQ.o2} onChange={e => setNewQ({ ...newQ, o2: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                <input required placeholder="Varianta 3" value={newQ.o3} onChange={e => setNewQ({ ...newQ, o3: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <input required placeholder="Varianta A" value={newQ.o0} onChange={e => setNewQ({ ...newQ, o0: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <input required placeholder="Varianta B" value={newQ.o1} onChange={e => setNewQ({ ...newQ, o1: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <input required placeholder="Varianta C" value={newQ.o2} onChange={e => setNewQ({ ...newQ, o2: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+                <input required placeholder="Varianta D" value={newQ.o3} onChange={e => setNewQ({ ...newQ, o3: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               </div>
-              <div className="grid sm:grid-cols-3 gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={17}
-                  required
-                  placeholder="Legea (1-17)"
-                  value={newQ.law_number}
-                  onChange={e => setNewQ({ ...newQ, law_number: e.target.value })}
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-                <select
-                  value={newQ.correct_index}
-                  onChange={e => setNewQ({ ...newQ, correct_index: Number(e.target.value) })}
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
-                >
-                  <option value={0}>Varianta corectă: 0 (Prima)</option>
-                  <option value={1}>Varianta corectă: 1 (A doua)</option>
-                  <option value={2}>Varianta corectă: 2 (A treia)</option>
-                  <option value={3}>Varianta corectă: 3 (A patra)</option>
+              <div className="grid sm:grid-cols-2 gap-2">
+                <select value={newQ.correct_index} onChange={e => setNewQ({ ...newQ, correct_index: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+                  <option value={0}>Răspuns corect: Varianta A</option><option value={1}>Varianta B</option><option value={2}>Varianta C</option><option value={3}>Varianta D</option>
                 </select>
-                <input
-                  placeholder="Explicație regulamentară"
-                  value={newQ.explanation}
-                  onChange={e => setNewQ({ ...newQ, explanation: e.target.value })}
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
+                <input required placeholder="Explicație regulamentară..." value={newQ.explanation} onChange={e => setNewQ({ ...newQ, explanation: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
               </div>
-              <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs">Salvează Întrebarea</button>
+              <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs">Adaugă Întrebarea</button>
             </form>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
-              <h3 className="font-bold">Gestiune Întrebări în Bancă ({questions.length})</h3>
+              <h3 className="font-bold">Gestiune Întrebări din Bancă ({questions.length})</h3>
               <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
-                {questions.map((q, idx) => (
-                  <div key={q.id || idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
+                {questions.map((q, i) => (
+                  <div key={q.id || i} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
                     <div className="min-w-0 break-words">
-                      <span className="font-bold text-amber-700">#{idx + 1} (Legea {q.law_number}) • </span>
-                      <span className="font-semibold text-slate-900">{q.question_text}</span>
+                      <span className="font-bold text-slate-900">#{i + 1} • Legea {q.law_number}: </span>
+                      <span className="text-slate-700">{q.question_text}</span>
                     </div>
                     <button
                       type="button"
@@ -4639,51 +4629,45 @@ export default function App() {
               </div>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-4 min-w-0">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
-                    <Plus className="w-4 h-4 text-amber-600" /> 5. Constructor Teste de 20 Întrebări (Salvare Automată)
+            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-4 min-w-0 max-w-full">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div className="min-w-0">
+                  <h3 className="font-black text-base text-slate-900">
+                    5. Constructor Teste de 20 Întrebări (Adăugare, Editare & Ștergere)
                   </h3>
-                  <p className="text-xs text-slate-600">
-                    Creează, editează și șterge teste complete de 20 de întrebări. Fiecare modificare se salvează automat.
+                  <p className="text-xs text-slate-600 break-words">
+                    Fiecare test conține exact 20 de sloturi de întrebări și se salvează automat • <strong className="text-emerald-700">{autoSaveStatus}</strong>
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">
-                    {autoSaveStatus}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={createNewTwentyQuestionTest}
-                    className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Test Nou (20 Întrebări)
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={createNewTwentyQuestionTest}
+                  className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5 shrink-0"
+                >
+                  <Plus className="w-4 h-4" /> Test Nou (20 Întrebări)
+                </button>
               </div>
 
               <div className="space-y-2">
                 <div className="text-xs font-bold uppercase text-slate-500">Teste personalizate existente ({customTests.length}):</div>
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {customTests.map(ct => {
-                    const isEditing = editingTestId === ct.id;
-                    const reqPlan = ct.requiredPlan || (ct.requiresPaid ? 'Standard' : 'Basic');
+                    const isEditingThis = editingTestId === ct.id || draftTest.id === ct.id;
                     return (
                       <div
                         key={ct.id}
                         className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2 min-w-0 ${
-                          isEditing ? 'bg-amber-50 border-[#F5B800]' : 'bg-slate-50 border-slate-200'
+                          isEditingThis ? 'bg-amber-50/60 border-[#F5B800]' : 'bg-slate-50 border-slate-200'
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="font-black text-xs text-slate-900 truncate">{ct.label}</div>
                           <div className="text-[11px] text-slate-600 truncate">{ct.subtitle}</div>
-                          <div className="text-[10px] font-bold text-amber-800 mt-1">
-                            Nr. Test: {ct.testNumber} • Acces: {reqPlan} • 20 întrebări
+                          <div className="text-[11px] font-bold text-amber-800 mt-0.5">
+                            Plan: {ct.requiredPlan || (ct.requiresPaid ? 'Standard' : 'Basic')} • 20 întrebări
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5 pt-1">
+                        <div className="flex gap-2 pt-1">
                           <button
                             type="button"
                             onClick={() => startEditingTest(ct)}
@@ -4694,7 +4678,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => deleteCustomTest(ct.id)}
-                            className="py-1.5 px-2.5 rounded-lg bg-red-100 hover:bg-red-600 text-red-700 hover:text-white font-bold text-[11px] flex items-center justify-center gap-1 transition"
+                            className="py-1.5 px-2.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold text-[11px] flex items-center justify-center gap-1"
                           >
                             <Trash2 className="w-3 h-3" /> Șterge
                           </button>
@@ -4706,183 +4690,168 @@ export default function App() {
               </div>
 
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 min-w-0">
-                <div className="grid sm:grid-cols-4 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Număr Test</label>
-                    <input
-                      type="number"
-                      value={draftTest.testNumber}
-                      onChange={e => {
-                        const val = Number(e.target.value) || 100;
-                        setEditingTestId(draftTest.id);
-                        setDraftTest(prev => ({ ...prev, testNumber: val }));
-                      }}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Titlu Test</label>
-                    <input
-                      value={draftTest.label}
-                      onChange={e => {
-                        const val = e.target.value;
-                        setEditingTestId(draftTest.id);
-                        setDraftTest(prev => ({ ...prev, label: val }));
-                      }}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Nivel Acces</label>
-                    <select
-                      value={draftTest.requiredPlan || 'Standard'}
-                      onChange={e => {
-                        const planVal = e.target.value;
-                        setEditingTestId(draftTest.id);
-                        setDraftTest(prev => ({
-                          ...prev,
-                          requiredPlan: planVal,
-                          requiresPaid: planVal !== 'Basic'
-                        }));
-                      }}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
-                    >
-                      <option value="Basic">Basic (Gratuit)</option>
-                      <option value="Standard">Standard+</option>
-                      <option value="Premium">Doar Premium</option>
-                    </select>
-                  </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black uppercase text-slate-800">
+                    Editor Test Activ: {draftTest.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={fillDraftQuestionsFromBank}
+                    className="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-slate-300 text-slate-800 font-bold text-xs"
+                  >
+                    Completează toate cele 20 întrebări din bancă
+                  </button>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Descriere Test</label>
+                <div className="grid sm:grid-cols-4 gap-2">
                   <input
-                    value={draftTest.subtitle}
-                    onChange={e => {
-                      const val = e.target.value;
-                      setEditingTestId(draftTest.id);
-                      setDraftTest(prev => ({ ...prev, subtitle: val }));
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
+                    type="number"
+                    min={4}
+                    max={999}
+                    placeholder="Nr. Test"
+                    value={draftTest.testNumber}
+                    onChange={e => setDraftTest(prev => ({ ...prev, testNumber: Number(e.target.value) || 100 }))}
+                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
                   />
+                  <input
+                    placeholder="Denumire test (ex. Test 4 - 20 Întrebări)"
+                    value={draftTest.label}
+                    onChange={e => setDraftTest(prev => ({ ...prev, label: e.target.value }))}
+                    className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                  />
+                  <select
+                    value={draftTest.requiredPlan || 'Standard'}
+                    onChange={e => {
+                      const nextPlan = e.target.value;
+                      setDraftTest(prev => ({
+                        ...prev,
+                        requiredPlan: nextPlan,
+                        requiresPaid: nextPlan !== 'Basic'
+                      }));
+                    }}
+                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                  >
+                    <option value="Basic">Acces: Basic (Gratuit)</option>
+                    <option value="Standard">Acces: Standard / Premium</option>
+                    <option value="Premium">Acces: Doar Premium</option>
+                  </select>
                 </div>
 
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-black text-slate-800">
-                      Cele 20 de Întrebări ale Testului (Selectează Întrebarea 1–20):
-                    </span>
-                    <button
-                      type="button"
-                      onClick={fillDraftQuestionsFromBank}
-                      className="px-3 py-1 rounded-lg bg-amber-100 hover:bg-[#F5B800] text-slate-950 font-bold text-[11px]"
-                    >
-                      Precompletează 20 întrebări din bancă
-                    </button>
-                  </div>
+                <input
+                  placeholder="Descriere scurtă a testului..."
+                  value={draftTest.subtitle}
+                  onChange={e => setDraftTest(prev => ({ ...prev, subtitle: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
+                />
 
-                  <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
-                    {draftSlots.map((slot, idx) => {
-                      const active = activeDraftQuestionIdx === idx;
-                      const hasText = Boolean(slot.question_text?.trim());
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold uppercase text-slate-500">
+                    Selectează întrebarea (1 – 20):
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {draftSlots.map((slot, qIdx) => {
+                      const isCurrent = activeDraftQuestionIdx === qIdx;
+                      const hasCustomText = Boolean(slot.question_text && slot.question_text.trim().length > 0);
                       return (
                         <button
-                          key={slot.id || idx}
+                          key={slot.id || qIdx}
                           type="button"
-                          onClick={() => setActiveDraftQuestionIdx(idx)}
-                          className={`py-1.5 rounded-lg text-xs font-black border transition ${
-                            active
-                              ? 'bg-slate-900 text-[#F5B800] border-slate-900'
-                              : hasText
-                              ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                              : 'bg-white text-slate-700 border-slate-200'
+                          onClick={() => setActiveDraftQuestionIdx(qIdx)}
+                          className={`w-9 h-8 rounded-lg text-xs font-black transition ${
+                            isCurrent
+                              ? 'bg-slate-900 text-[#F5B800]'
+                              : hasCustomText
+                              ? 'bg-amber-100 text-slate-900 border border-amber-300'
+                              : 'bg-white text-slate-600 border border-slate-200'
                           }`}
                         >
-                          Q{idx + 1}
+                          {qIdx + 1}
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-amber-700">
-                      Editezi Întrebarea {activeDraftQuestionIdx + 1} din 20
+                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-black text-amber-800">
+                      Întrebarea #{activeDraftQuestionIdx + 1} din 20
                     </span>
-                    <span className="text-[11px] text-slate-500">Se salvează automat la tastare</span>
-                  </div>
-
-                  <div className="grid sm:grid-cols-4 gap-2">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Legea (1–17)</label>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-bold text-slate-500">Legea (1–17):</span>
                       <input
                         type="number"
                         min={1}
                         max={17}
                         value={currentDraftQ.law_number}
-                        onChange={e => {
-                          setEditingTestId(draftTest.id);
-                          updateDraftQuestion(activeDraftQuestionIdx, { law_number: Number(e.target.value) || 11 });
-                        }}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                      />
-                    </div>
-                    <div className="sm:col-span-3">
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Enunț Întrebare #{activeDraftQuestionIdx + 1}</label>
-                      <input
-                        value={currentDraftQ.question_text}
-                        onChange={e => {
-                          setEditingTestId(draftTest.id);
-                          updateDraftQuestion(activeDraftQuestionIdx, { question_text: e.target.value });
-                        }}
-                        placeholder={`Scrie enunțul întrebării ${activeDraftQuestionIdx + 1}...`}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                        onChange={e =>
+                          updateDraftQuestion(activeDraftQuestionIdx, prevQ => ({
+                            ...prevQ,
+                            law_number: Number(e.target.value) || 1
+                          }))
+                        }
+                        className="w-16 px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold"
                       />
                     </div>
                   </div>
+
+                  <input
+                    placeholder={`Enunțul întrebării ${activeDraftQuestionIdx + 1}...`}
+                    value={currentDraftQ.question_text}
+                    onChange={e =>
+                      updateDraftQuestion(activeDraftQuestionIdx, prevQ => ({
+                        ...prevQ,
+                        question_text: e.target.value
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+                  />
 
                   <div className="grid sm:grid-cols-2 gap-2">
                     {[0, 1, 2, 3].map(optIdx => (
                       <input
                         key={optIdx}
+                        placeholder={`Varianta ${['A', 'B', 'C', 'D'][optIdx]}`}
                         value={currentDraftQ.options?.[optIdx] || ''}
-                        onChange={e => {
-                          setEditingTestId(draftTest.id);
+                        onChange={e =>
                           updateDraftQuestion(activeDraftQuestionIdx, prevQ => {
                             const nextOpts = [...(prevQ.options || ['', '', '', ''])];
                             nextOpts[optIdx] = e.target.value;
                             return { ...prevQ, options: nextOpts };
-                          });
-                        }}
-                        placeholder={`Varianta ${optIdx}`}
+                          })
+                        }
                         className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
                       />
                     ))}
                   </div>
 
-                  <div className="grid sm:grid-cols-3 gap-2">
+                  <div className="grid sm:grid-cols-2 gap-2">
                     <select
                       value={currentDraftQ.correct_index}
-                      onChange={e => {
-                        setEditingTestId(draftTest.id);
-                        updateDraftQuestion(activeDraftQuestionIdx, { correct_index: Number(e.target.value) });
-                      }}
-                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-bold"
+                      onChange={e =>
+                        updateDraftQuestion(activeDraftQuestionIdx, prevQ => ({
+                          ...prevQ,
+                          correct_index: Number(e.target.value)
+                        }))
+                      }
+                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white"
                     >
-                      <option value={0}>Varianta corectă: 0</option>
-                      <option value={1}>Varianta corectă: 1</option>
-                      <option value={2}>Varianta corectă: 2</option>
-                      <option value={3}>Varianta corectă: 3</option>
+                      <option value={0}>Răspuns corect: Varianta A</option>
+                      <option value={1}>Răspuns corect: Varianta B</option>
+                      <option value={2}>Răspuns corect: Varianta C</option>
+                      <option value={3}>Răspuns corect: Varianta D</option>
                     </select>
+
                     <input
-                      value={currentDraftQ.explanation || ''}
-                      onChange={e => {
-                        setEditingTestId(draftTest.id);
-                        updateDraftQuestion(activeDraftQuestionIdx, { explanation: e.target.value });
-                      }}
                       placeholder="Explicație regulamentară..."
-                      className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      value={currentDraftQ.explanation || ''}
+                      onChange={e =>
+                        updateDraftQuestion(activeDraftQuestionIdx, prevQ => ({
+                          ...prevQ,
+                          explanation: e.target.value
+                        }))
+                      }
+                      className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
                     />
                   </div>
                 </div>
@@ -4890,49 +4859,47 @@ export default function App() {
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4 min-w-0">
-              <h3 className="font-bold">6. Gestiune Module (19 Module IFAB)</h3>
-              <form onSubmit={addModuleAdmin} className="space-y-2.5 p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-xs font-bold text-slate-700">Adaugă Modul Nou</div>
+              <h3 className="font-bold">6. Gestiune Module (Adăugare, Editare & Ștergere)</h3>
+              <form onSubmit={addModuleAdmin} className="space-y-2.5 p-4 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
+                <div className="text-xs font-bold uppercase text-slate-600">Adaugă Modul Nou</div>
                 <div className="grid sm:grid-cols-4 gap-2">
                   <input
                     type="number"
                     min={1}
-                    max={50}
                     required
+                    placeholder="Ordine (ex. 1)"
                     value={newModule.order_index}
                     onChange={e => setNewModule({ ...newModule, order_index: e.target.value })}
-                    placeholder="Nr. modul"
                     className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
                   />
                   <input
                     required
+                    placeholder="Titlul modulului"
                     value={newModule.title}
                     onChange={e => setNewModule({ ...newModule, title: e.target.value })}
-                    placeholder="Titlu modul"
                     className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
                   />
                 </div>
                 <textarea
                   required
                   rows={3}
+                  placeholder="Conținutul modulului..."
                   value={newModule.content}
                   onChange={e => setNewModule({ ...newModule, content: e.target.value })}
-                  placeholder="Conținutul modulului..."
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
                 />
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs">
-                  Salvează Modulul
+                <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs text-slate-950">
+                  Adaugă Modul
                 </button>
               </form>
 
               {editingModule && (
-                <form onSubmit={saveEditedModule} className="space-y-2.5 p-4 rounded-xl bg-amber-50 border border-amber-300">
-                  <div className="text-xs font-bold text-amber-950">Editează Modulul #{editingModule.order_index}</div>
+                <form onSubmit={saveEditedModule} className="space-y-2.5 p-4 rounded-xl bg-amber-50 border border-amber-300 min-w-0">
+                  <div className="text-xs font-bold uppercase text-amber-950 break-words">Editează Modulul: {editingModule.title}</div>
                   <div className="grid sm:grid-cols-4 gap-2">
                     <input
                       type="number"
                       min={1}
-                      max={50}
                       required
                       value={editingModule.order_index}
                       onChange={e => setEditingModule({ ...editingModule, order_index: e.target.value })}
@@ -4947,81 +4914,80 @@ export default function App() {
                   </div>
                   <textarea
                     required
-                    rows={4}
+                    rows={3}
                     value={editingModule.content}
                     onChange={e => setEditingModule({ ...editingModule, content: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs"
                   />
                   <div className="flex gap-2">
-                    <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">
-                      Salvează modificările
-                    </button>
-                    <button type="button" onClick={() => setEditingModule(null)} className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">
-                      Anulează
-                    </button>
+                    <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Salvează</button>
+                    <button type="button" onClick={() => setEditingModule(null)} className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">Anulează</button>
                   </div>
                 </form>
               )}
 
-              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                {catalogModules.map(mod => {
-                  const hasDbRow = modulesList.some(m => m.id === mod.id);
-                  return (
-                    <div key={mod.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
-                      <div className="min-w-0 break-words">
-                        <span className="font-black text-amber-700">Modulul {mod.order_index} • </span>
-                        <span className="font-semibold text-slate-900">{mod.title}</span>
-                      </div>
-                      <div className="flex gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setEditingModule({ ...mod, id: hasDbRow ? mod.id : undefined })}
-                          className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold"
-                        >
-                          Editează
-                        </button>
-                        {hasDbRow && (
-                          <button
-                            type="button"
-                            onClick={() => deleteModuleAdmin(mod.id)}
-                            className="px-2.5 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold"
-                          >
-                            Șterge
-                          </button>
-                        )}
-                      </div>
+              <div className="space-y-2">
+                {modulesList.map(m => (
+                  <div key={m.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
+                    <div className="min-w-0 break-words">
+                      <span className="font-black text-amber-700">#{m.order_index} • </span>
+                      <span className="font-bold text-slate-900">{m.title}</span>
                     </div>
-                  );
-                })}
+                    <div className="flex gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setEditingModule(m)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold"
+                      >
+                        Editează
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteModuleAdmin(m.id)}
+                        className="px-2.5 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold"
+                      >
+                        Șterge
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
-              <h3 className="font-bold">7. Mesaje Suport Prioritar (Vizibile doar ție ca Admin • se șterg automat după 4 zile)</h3>
+              <h3 className="font-bold">7. Mesaje Suport Prioritar (Premium) - Se păstrează 4 zile</h3>
               {messages.filter(m => m.channel === 'support').length === 0 ? (
-                <p className="text-xs text-slate-500">Nu există mesaje de suport prioritar în ultimele 4 zile.</p>
+                <p className="text-xs text-slate-500">Nu există întrebări de suport prioritar în ultimele 4 zile.</p>
               ) : (
                 <div className="space-y-3">
-                  {messages.filter(m => m.channel === 'support').map((m, idx) => (
-                    <div key={getMessageKey(m) || idx} className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs space-y-2.5 min-w-0">
+                  {messages.filter(m => m.channel === 'support').map((m, i) => (
+                    <div key={getMessageKey(m) || i} className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200 text-xs space-y-2.5 min-w-0">
                       <div className="flex flex-wrap justify-between gap-2">
                         <span className="font-bold text-slate-900 break-words">{m.sender_name}</span>
                         <span className="text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
                       </div>
                       <p className="text-slate-800 whitespace-pre-wrap break-words">{m.content}</p>
+
+                      {messages.filter(r => r.channel === 'support-reply-' + m.user_id).map((r, rIdx) => (
+                        <div key={getMessageKey(r) || rIdx} className="ml-3 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 break-words">
+                          <span className="font-bold">Răspunsul tău: </span>{r.content}
+                        </div>
+                      ))}
+
                       <div className="flex gap-2 pt-1 min-w-0">
                         <input
+                          type="text"
                           placeholder="Scrie răspunsul privat pentru acest membru..."
-                          value={replyTexts[idx] || ''}
-                          onChange={e => setReplyTexts({ ...replyTexts, [idx]: e.target.value })}
-                          className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs min-w-0"
+                          value={replyTexts[i] || ''}
+                          onChange={e => setReplyTexts({ ...replyTexts, [i]: e.target.value })}
+                          className="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs min-w-0"
                         />
                         <button
                           type="button"
-                          onClick={() => replyPrioritySupport(m.user_id, idx)}
-                          className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shrink-0"
+                          onClick={() => replyPrioritySupport(m.user_id, i)}
+                          className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shrink-0"
                         >
-                          Răspunde
+                          Trimite răspuns
                         </button>
                       </div>
                     </div>
@@ -5033,14 +4999,8 @@ export default function App() {
         )}
       </main>
 
-      <footer className="bg-white border-t border-slate-200 py-5 px-4 mt-12">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <div className="flex items-center gap-3">
-            <Logo />
-            <span>© {new Date().getFullYear()} IFAB Mentor • Pregătire teoretică pentru arbitrii de fotbal</span>
-          </div>
-          <div>Conform Legilor Jocului IFAB</div>
-        </div>
+      <footer className="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500">
+        IFAB Mentor • Platformă Educațională de Pregătire pentru Arbitri de Fotbal • Toate drepturile rezervate
       </footer>
     </div>
   );
