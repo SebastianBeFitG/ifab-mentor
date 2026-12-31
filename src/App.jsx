@@ -1884,6 +1884,7 @@ export default function App() {
   const [interactiveLawNumber, setInteractiveLawNumber] = useState(null);
   const [selectedLawFilter, setSelectedLawFilter] = useState('all');
   const [restrictedLaw1Notice, setRestrictedLaw1Notice] = useState(false);
+  const [restrictedLawNotice, setRestrictedLawNotice] = useState(null);
   const [moduleBonusXp, setModuleBonusXp] = useState(0);
   const [newModule, setNewModule] = useState({ order_index: 1, title: '', content: '' });
   const [editingModule, setEditingModule] = useState(null);
@@ -2007,6 +2008,13 @@ export default function App() {
     ? 5
     : 3;
 
+  // Aceeași restricție ca la Modul: Basic = primele 3 legi (L1-L3), Standard = primele 5 legi (L1-L5), Premium/Admin = toate cele 17 legi
+  const maxAllowedLaws = isAdmin || normalizedPlan === 'premium'
+    ? 17
+    : normalizedPlan === 'standard'
+    ? 5
+    : 3;
+
   const catalogModules = useMemo(() => {
     const baseTitles = [
       'Legea 1 – Terenul de joc (Interactiv IFAB)',
@@ -2059,6 +2067,19 @@ export default function App() {
       };
     });
   }, [modulesList]);
+
+  function handleSelectLawNumber(lawNum) {
+    const num = Number(lawNum) || 1;
+    if (num > maxAllowedLaws) {
+      setRestrictedLawNotice({
+        lawNumber: num,
+        requiredPlanLabel: num <= 5 ? 'Standard sau Premium' : 'Premium'
+      });
+      return;
+    }
+    setRestrictedLawNotice(null);
+    setInteractiveLawNumber(num);
+  }
 
   async function handleCompleteModuleOrLaw1(itemId, earnedXp = 25, meta = null) {
     setModuleBonusXp(prev => prev + earnedXp);
@@ -3399,36 +3420,85 @@ export default function App() {
                 <div className="min-w-0">
                   <h2 className="font-black text-lg text-slate-900">Explorator Interactiv Legile Jocului (Legile 1–17)</h2>
                   <p className="text-xs text-slate-600">
-                    Selectează o lege pentru a parcurge punctele detaliate, simularea animată și scenariul practic (+25 XP).
+                    Plan activ: <strong className="uppercase">{normalizedPlan}</strong> •{' '}
+                    {maxAllowedLaws === 17
+                      ? 'Ai acces la toate cele 17 legi (L1–L17).'
+                      : maxAllowedLaws === 5
+                      ? 'Ai acces la primele 5 legi (L1–L5) — la fel ca la secțiunea Modul.'
+                      : 'Ai acces la primele 3 legi (L1–L3) — la fel ca la secțiunea Modul.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5 max-w-full">
                   {LAWS_DETAILED_CATALOG.map(item => {
-                    const active = (interactiveLawNumber || 1) === item.lawNumber;
+                    const allowed = item.lawNumber <= maxAllowedLaws;
+                    const active = !restrictedLawNotice && (interactiveLawNumber || 1) === item.lawNumber;
                     return (
                       <button
                         key={item.lawNumber}
                         type="button"
-                        onClick={() => setInteractiveLawNumber(item.lawNumber)}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-black transition ${
+                        onClick={() => handleSelectLawNumber(item.lawNumber)}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1 ${
                           active
                             ? 'bg-[#F5B800] text-slate-950'
-                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            : allowed
+                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            : 'bg-slate-100/80 text-slate-400 border border-slate-200'
                         }`}
                       >
-                        L{item.lawNumber}
+                        <span>L{item.lawNumber}</span>
+                        {!allowed && <Lock className="w-3 h-3 text-amber-600 shrink-0" />}
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              <InteractiveLawExplorer
-                lawNumber={interactiveLawNumber || 1}
-                onEarnXp={handleCompleteModuleOrLaw1}
-                completedIds={completedIds}
-                onGoToSubscriptions={() => navigateTo('subs')}
-              />
+              {restrictedLawNotice ? (
+                <div className="bg-[#FFFFFF] rounded-2xl border-2 border-[#FBBF24] p-6 sm:p-8 max-w-xl mx-auto text-center space-y-4 shadow-xs">
+                  <div className="w-12 h-12 rounded-2xl bg-[#FEF3C7] text-[#0F172A] flex items-center justify-center mx-auto">
+                    <Lock className="w-6 h-6 text-[#F59E0B]" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <span className="inline-block px-3 py-0.5 rounded-full bg-[#FEF3C7] text-[#0F172A] text-xs font-black">
+                      Acces Restricționat • Plan curent: {normalizedPlan}
+                    </span>
+                    <h3 className="text-xl font-black text-[#0F172A]">
+                      Legea {restrictedLawNotice.lawNumber} este disponibilă doar pentru abonamentul {restrictedLawNotice.requiredPlanLabel}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-600">
+                      {normalizedPlan === 'basic'
+                        ? 'Planul Basic include accesul la primele 3 legi (L1–L3), la fel ca la secțiunea Modul. Activează abonamentul Standard sau Premium pentru a debloca restul legilor.'
+                        : 'Planul Standard include accesul la primele 5 legi (L1–L5). Activează abonamentul Premium pentru acces la toate cele 17 legi.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRestrictedLawNotice(null);
+                        navigateTo('subs');
+                      }}
+                      className="px-5 py-2.5 rounded-xl bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] font-black text-xs sm:text-sm transition"
+                    >
+                      Mergi la Abonamente
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRestrictedLawNotice(null)}
+                      className="px-5 py-2.5 rounded-xl bg-[#0F172A] text-white font-bold text-xs sm:text-sm transition"
+                    >
+                      Înapoi la Legea {interactiveLawNumber || 1}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <InteractiveLawExplorer
+                  lawNumber={interactiveLawNumber || 1}
+                  onEarnXp={handleCompleteModuleOrLaw1}
+                  completedIds={completedIds}
+                  onGoToSubscriptions={() => navigateTo('subs')}
+                />
+              )}
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4 min-w-0">
@@ -3468,42 +3538,64 @@ export default function App() {
                 >
                   Toate
                 </button>
-                {LAWS_DETAILED_CATALOG.map(item => (
-                  <button
-                    key={item.lawNumber}
-                    type="button"
-                    onClick={() => setSelectedLawFilter(item.lawNumber)}
-                    className={`px-2.5 py-1 rounded-xl text-xs font-bold ${
-                      Number(selectedLawFilter) === item.lawNumber
-                        ? 'bg-[#F5B800] text-slate-950'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    L{item.lawNumber}
-                  </button>
-                ))}
+                {LAWS_DETAILED_CATALOG.map(item => {
+                  const allowed = item.lawNumber <= maxAllowedLaws;
+                  return (
+                    <button
+                      key={item.lawNumber}
+                      type="button"
+                      onClick={() => {
+                        if (!allowed) {
+                          setRestrictedLawNotice({
+                            lawNumber: item.lawNumber,
+                            requiredPlanLabel: item.lawNumber <= 5 ? 'Standard sau Premium' : 'Premium'
+                          });
+                          return;
+                        }
+                        setRestrictedLawNotice(null);
+                        setSelectedLawFilter(item.lawNumber);
+                      }}
+                      className={`px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1 ${
+                        Number(selectedLawFilter) === item.lawNumber
+                          ? 'bg-[#F5B800] text-slate-950'
+                          : allowed
+                          ? 'bg-slate-100 text-slate-700'
+                          : 'bg-slate-100/80 text-slate-400'
+                      }`}
+                    >
+                      <span>L{item.lawNumber}</span>
+                      {!allowed && <Lock className="w-3 h-3 text-amber-600 shrink-0" />}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             <div className="space-y-4">
               {filteredLessons.map((l, idx) => {
-                const isLocked = !isPaid && idx >= 3;
+                const lawNum = Number(l.law_number);
+                const isLockedByOrder = lawNum >= 1 && lawNum <= 17
+                  ? lawNum > maxAllowedLaws
+                  : (!isPaid && idx >= maxAllowedLaws);
                 const done = completedIds.includes(l.id);
 
-                if (isLocked) {
+                if (isLockedByOrder) {
+                  const reqPlanText = (lawNum > 5 && lawNum <= 17) ? 'Doar Premium' : 'Standard / Premium';
                   return (
                     <div key={l.id} className="bg-slate-100/80 p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 min-w-0">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-500 shrink-0">
-                          <Lock className="w-4 h-4" />
+                          <Lock className="w-4 h-4 text-[#F59E0B]" />
                         </div>
                         <div className="min-w-0">
                           <h3 className="font-bold text-sm text-slate-700 break-words">{l.title}</h3>
-                          <p className="text-xs text-slate-500 break-words">Lecție blocată pe planul Basic (primele 3 sunt gratuite) • Necesită Standard sau Premium</p>
+                          <p className="text-xs text-slate-500 break-words">
+                            Restricționat pe planul {normalizedPlan} (accesibil de la primele {maxAllowedLaws} lecții) • {reqPlanText}
+                          </p>
                         </div>
                       </div>
                       <button onClick={() => navigateTo('subs')} className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs shrink-0">
-                        Solicită acces
+                        Deblochează
                       </button>
                     </div>
                   );
@@ -3517,7 +3609,7 @@ export default function App() {
                         {l.law_number >= 1 && l.law_number <= 17 && (
                           <button
                             type="button"
-                            onClick={() => setInteractiveLawNumber(l.law_number)}
+                            onClick={() => handleSelectLawNumber(l.law_number)}
                             className="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 hover:bg-[#F5B800] text-slate-950 transition"
                           >
                             Simulare Legea {l.law_number}
@@ -3750,7 +3842,7 @@ export default function App() {
                                 e.stopPropagation();
                                 handleSelectModuleCard(mod);
                               }}
-                              className="w-full py-2 rounded-xl bg-[#FBBF24] hover:bg-[#F59E0B] text-[#0F172A] font-black text-xs transition"
+                              className="w-full py-2 rounded-xl bg-[#FBBF24] hover:bg-[#F5B80B] text-[#0F172A] font-black text-xs transition"
                             >
                               {mod.isLaw1 || mod.isVarModule || mod.isAmendments2026
                                 ? 'Deschide Modulul Interactiv →'
@@ -4520,12 +4612,15 @@ export default function App() {
               <input type="file" accept="application/pdf" onChange={handlePdfUpload} className="text-sm max-w-full" />
               {lessons.filter(x => x.pdf_url).length > 0 && (
                 <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
-                  <div className="text-xs font-bold text-slate-500 uppercase">Documente PDF încărcate:</div>
+                  <div className="text-xs font-bold text-slate-500 uppercase">Documente PDF Încărcate:</div>
                   {lessons.filter(x => x.pdf_url).map(doc => (
-                    <div key={doc.id || doc.pdf_url} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 text-xs min-w-0">
-                      <span className="font-semibold text-slate-800 truncate">{doc.title}</span>
-                      <button type="button" onClick={() => deletePdf(doc)} className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-600 text-red-700 hover:text-white font-bold transition shrink-0">
-                        Șterge
+                    <div key={doc.id || doc.pdf_url} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs min-w-0">
+                      <a href={doc.pdf_url} target="_blank" rel="noreferrer" className="font-bold text-slate-900 hover:underline truncate">
+                        {doc.title}
+                      </a>
+                      <button type="button" onClick={() => deletePdf(doc)}
+                        className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold shrink-0">
+                        Șterge PDF
                       </button>
                     </div>
                   ))}
@@ -4533,79 +4628,282 @@ export default function App() {
               )}
             </div>
 
-            <form onSubmit={addLessonAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
-              <h3 className="font-bold">3. Adaugă Lecție Nouă</h3>
-              <div className="grid sm:grid-cols-4 gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={17}
-                  required
-                  placeholder="Legea (1-17)"
-                  value={newLesson.law_number}
-                  onChange={e => setNewLesson({ ...newLesson, law_number: e.target.value })}
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-                <input
-                  required
-                  placeholder="Titlu lecție"
-                  value={newLesson.title}
-                  onChange={e => setNewLesson({ ...newLesson, title: e.target.value })}
-                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-black text-base text-slate-900">
+                    3. Builder Teste de 20 Întrebări (Salvare Automată + Acces Plan)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Creează teste de exact 20 de întrebări, alege nivelul de acces (Basic / Standard / Premium) și editează fiecare întrebare. Modificările se salvează automat.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    {autoSaveStatus}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={createNewTwentyQuestionTest}
+                    className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" /> Test Nou (20 Întrebări)
+                  </button>
+                </div>
               </div>
-              <textarea required placeholder="Conținut și explicații faze..." value={newLesson.content} onChange={e => setNewLesson({ ...newLesson, content: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs">Salvează Lecția</button>
-            </form>
 
-            {editingLesson && (
-              <form onSubmit={saveEditedLesson} className="bg-amber-50 p-5 rounded-2xl border border-amber-300 space-y-3 min-w-0">
-                <h3 className="font-bold text-sm text-amber-950 break-words">Editează Lecția: {editingLesson.title}</h3>
-                <div className="grid sm:grid-cols-4 gap-2">
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-500 uppercase">Teste Configurate ({customTests.length}):</div>
+                {customTests.map(ct => (
+                  <div
+                    key={ct.id}
+                    className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs min-w-0"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-black text-slate-900">{ct.label}</span>
+                      <span className="ml-2 text-slate-500">
+                        (ID #{ct.testNumber} • {ct.questions?.length || 20} întrebări • Plan: {ct.requiredPlan || (ct.requiresPaid ? 'Standard' : 'Basic')})
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => startEditingTest(ct)}
+                        className="px-3 py-1 rounded-lg bg-slate-900 text-white font-bold flex items-center gap-1"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> Editează cele 20 întrebări
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteCustomTest(ct.id)}
+                        className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Șterge
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {editingTestId && (
+                <div className="p-4 rounded-2xl border-2 border-amber-300 bg-amber-50/40 space-y-4 min-w-0">
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Denumire Test</label>
+                      <input
+                        value={draftTest.label}
+                        onChange={e => setDraftTest(prev => ({ ...prev, label: e.target.value }))}
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Număr Test</label>
+                      <input
+                        type="number"
+                        value={draftTest.testNumber}
+                        onChange={e => setDraftTest(prev => ({ ...prev, testNumber: Number(e.target.value) || 100 }))}
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Plan Minim Necesar</label>
+                      <select
+                        value={draftTest.requiredPlan || 'Standard'}
+                        onChange={e => {
+                          const reqPlan = e.target.value;
+                          setDraftTest(prev => ({
+                            ...prev,
+                            requiredPlan: reqPlan,
+                            requiresPaid: reqPlan !== 'Basic'
+                          }));
+                        }}
+                        className="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                      >
+                        <option value="Basic">Basic (Gratuit pentru toți)</option>
+                        <option value="Standard">Standard & Premium</option>
+                        <option value="Premium">Doar Premium</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-black text-slate-800">
+                      Selectează întrebarea (1 – 20):
+                    </div>
+                    <button
+                      type="button"
+                      onClick={fillDraftQuestionsFromBank}
+                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-800"
+                    >
+                      Prepopulează toate cele 20 întrebări din bancă
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {draftSlots.map((slot, idx) => (
+                      <button
+                        key={slot.id || idx}
+                        type="button"
+                        onClick={() => setActiveDraftQuestionIdx(idx)}
+                        className={`w-9 h-9 rounded-xl text-xs font-black transition ${
+                          activeDraftQuestionIdx === idx
+                            ? 'bg-slate-900 text-[#F5B800]'
+                            : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-black uppercase text-amber-700">
+                        Întrebarea {activeDraftQuestionIdx + 1} din 20
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <label className="text-xs font-bold text-slate-600">Legea:</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={17}
+                          value={currentDraftQ.law_number}
+                          onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { law_number: Number(e.target.value) || 1 })}
+                          className="w-16 p-1.5 rounded-lg border border-slate-300 text-xs font-bold"
+                        />
+                      </div>
+                    </div>
+
+                    <textarea
+                      rows={2}
+                      placeholder={`Enunțul întrebării ${activeDraftQuestionIdx + 1}...`}
+                      value={currentDraftQ.question_text}
+                      onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { question_text: e.target.value })}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
+                    />
+
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {[0, 1, 2, 3].map(optIdx => (
+                        <input
+                          key={optIdx}
+                          placeholder={`Varianta ${String.fromCharCode(65 + optIdx)}`}
+                          value={currentDraftQ.options?.[optIdx] || ''}
+                          onChange={e =>
+                            updateDraftQuestion(activeDraftQuestionIdx, prevQ => {
+                              const nextOpts = [...(prevQ.options || ['', '', '', ''])];
+                              nextOpts[optIdx] = e.target.value;
+                              return { ...prevQ, options: nextOpts };
+                            })
+                          }
+                          className="p-2.5 rounded-xl border border-slate-300 text-xs"
+                        />
+                      ))}
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      <select
+                        value={currentDraftQ.correct_index}
+                        onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { correct_index: Number(e.target.value) })}
+                        className="p-2.5 rounded-xl border border-slate-300 text-xs bg-white font-bold"
+                      >
+                        <option value={0}>Răspuns corect: Varianta A</option>
+                        <option value={1}>Răspuns corect: Varianta B</option>
+                        <option value={2}>Răspuns corect: Varianta C</option>
+                        <option value={3}>Răspuns corect: Varianta D</option>
+                      </select>
+                      <input
+                        placeholder="Explicație regulamentară..."
+                        value={currentDraftQ.explanation || ''}
+                        onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { explanation: e.target.value })}
+                        className="p-2.5 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-6">
+              <form onSubmit={addLessonAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
+                <h3 className="font-bold">4. Adaugă Lecție Nouă IFAB</h3>
+                <input type="number" min={1} max={17} placeholder="Număr Lege (1-17)" value={newLesson.law_number} onChange={e => setNewLesson({ ...newLesson, law_number: e.target.value })} className="w-full p-2.5 rounded-xl border border-slate-300 text-sm" />
+                <input required placeholder="Titlu lecție" value={newLesson.title} onChange={e => setNewLesson({ ...newLesson, title: e.target.value })} className="w-full p-2.5 rounded-xl border border-slate-300 text-sm" />
+                <textarea required rows={3} placeholder="Conținut regulamentar..." value={newLesson.content} onChange={e => setNewLesson({ ...newLesson, content: e.target.value })} className="w-full p-2.5 rounded-xl border border-slate-300 text-sm" />
+                <button type="submit" className="w-full py-2.5 rounded-xl bg-[#F5B800] font-bold text-sm">Salvează Lecția</button>
+              </form>
+
+              <form onSubmit={addQuestionAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
+                <h3 className="font-bold">5. Adaugă Întrebare în Banca de Teste</h3>
+                <input type="number" min={1} max={17} placeholder="Lege (1-17)" value={newQ.law_number} onChange={e => setNewQ({ ...newQ, law_number: e.target.value })} className="w-full p-2.5 rounded-xl border border-slate-300 text-sm" />
+                <input required placeholder="Enunțul întrebării..." value={newQ.question_text} onChange={e => setNewQ({ ...newQ, question_text: e.target.value })} className="w-full p-2.5 rounded-xl border border-slate-300 text-sm" />
+                <div className="grid grid-cols-2 gap-2">
+                  <input required placeholder="Varianta A" value={newQ.o0} onChange={e => setNewQ({ ...newQ, o0: e.target.value })} className="p-2 rounded-xl border border-slate-300 text-xs" />
+                  <input required placeholder="Varianta B" value={newQ.o1} onChange={e => setNewQ({ ...newQ, o1: e.target.value })} className="p-2 rounded-xl border border-slate-300 text-xs" />
+                  <input required placeholder="Varianta C" value={newQ.o2} onChange={e => setNewQ({ ...newQ, o2: e.target.value })} className="p-2 rounded-xl border border-slate-300 text-xs" />
+                  <input required placeholder="Varianta D" value={newQ.o3} onChange={e => setNewQ({ ...newQ, o3: e.target.value })} className="p-2 rounded-xl border border-slate-300 text-xs" />
+                </div>
+                <select value={newQ.correct_index} onChange={e => setNewQ({ ...newQ, correct_index: e.target.value })} className="w-full p-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                  <option value={0}>Răspuns corect: Varianta A</option><option value={1}>Răspuns corect: Varianta B</option><option value={2}>Răspuns corect: Varianta C</option><option value={3}>Răspuns corect: Varianta D</option>
+                </select>
+                <input placeholder="Explicație regulamentară..." value={newQ.explanation} onChange={e => setNewQ({ ...newQ, explanation: e.target.value })} className="w-full p-2.5 rounded-xl border border-slate-300 text-sm" />
+                <button type="submit" className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm">Adaugă Întrebarea</button>
+              </form>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
+              <h3 className="font-bold">6. Administrare Lecții Existente ({lessons.filter(l => !l.pdf_url).length})</h3>
+              {editingLesson && (
+                <form onSubmit={saveEditedLesson} className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5">
+                  <div className="text-xs font-black uppercase text-amber-900">Editează lecția</div>
                   <input
                     type="number"
                     min={1}
                     max={17}
-                    required
                     value={editingLesson.law_number}
                     onChange={e => setEditingLesson({ ...editingLesson, law_number: e.target.value })}
-                    className="px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
+                    className="w-full p-2 rounded-xl border border-slate-300 bg-white text-xs"
                   />
                   <input
                     required
                     value={editingLesson.title}
                     onChange={e => setEditingLesson({ ...editingLesson, title: e.target.value })}
-                    className="sm:col-span-3 px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
+                    className="w-full p-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
                   />
-                </div>
-                <textarea
-                  required
-                  rows={4}
-                  value={editingLesson.content}
-                  onChange={e => setEditingLesson({ ...editingLesson, content: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
-                />
-                <div className="flex gap-2">
-                  <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Salvează</button>
-                  <button type="button" onClick={() => setEditingLesson(null)} className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">Anulează</button>
-                </div>
-              </form>
-            )}
-
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
-              <h3 className="font-bold">Gestiune Lecții Existente ({lessons.filter(l => !l.pdf_url).length})</h3>
-              <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                  <textarea
+                    required
+                    rows={3}
+                    value={editingLesson.content}
+                    onChange={e => setEditingLesson({ ...editingLesson, content: e.target.value })}
+                    className="w-full p-2 rounded-xl border border-slate-300 bg-white text-xs"
+                  />
+                  <div className="flex gap-2">
+                    <button type="submit" className="px-4 py-1.5 rounded-xl bg-[#16A34A] text-white font-bold text-xs">Salvează modificările</button>
+                    <button type="button" onClick={() => setEditingLesson(null)} className="px-4 py-1.5 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">Anulează</button>
+                  </div>
+                </form>
+              )}
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                 {lessons.filter(l => !l.pdf_url).map(l => (
-                  <div key={l.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-900 truncate">Legea {l.law_number} — {l.title}</div>
-                      <div className="text-slate-500 truncate">{l.content}</div>
+                  <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs min-w-0">
+                    <div className="min-w-0 flex-1">
+                      <span className="font-bold text-slate-900 break-words">
+                        {l.law_number ? `Legea ${l.law_number} — ` : ''}{l.title}
+                      </span>
+                      <p className="text-slate-600 line-clamp-1 mt-0.5 break-words">{l.content}</p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button type="button" onClick={() => setEditingLesson(l)} className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-[#F5B800] text-slate-900 font-bold">
+                    <div className="flex gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setEditingLesson({ ...l })}
+                        className="px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold"
+                      >
                         Editează
                       </button>
-                      <button type="button" onClick={() => deleteLessonAdmin(l.id)} className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-600 text-red-700 hover:text-white font-bold">
+                      <button
+                        type="button"
+                        onClick={() => deleteLessonAdmin(l.id)}
+                        className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold"
+                      >
                         Șterge
                       </button>
                     </div>
@@ -4614,217 +4912,120 @@ export default function App() {
               </div>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-4 min-w-0 max-w-full">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <div>
-                  <h3 className="font-black text-base text-slate-900">
-                    4. Creează & Editează Teste Complete de 20 Întrebări (Salvare Automată)
-                  </h3>
-                  <p className="text-xs text-slate-600">
-                    Adaugă teste noi cu exact 20 de întrebări, editează fiecare întrebare, variantele și răspunsul corect, iar modificările se salvează automat.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900">
-                    {autoSaveStatus}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={createNewTwentyQuestionTest}
-                    className="px-3.5 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Test Nou (20 Întrebări)
-                  </button>
-                </div>
-              </div>
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-4 min-w-0">
+              <h3 className="font-bold">7. Gestiune Module (Adăugare, Editare & Ștergere)</h3>
+              <form onSubmit={addModuleAdmin} className="grid sm:grid-cols-4 gap-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="Ordine"
+                  value={newModule.order_index}
+                  onChange={e => setNewModule({ ...newModule, order_index: e.target.value })}
+                  className="p-2 rounded-xl border border-slate-300 bg-white text-xs"
+                />
+                <input
+                  required
+                  placeholder="Titlu modul..."
+                  value={newModule.title}
+                  onChange={e => setNewModule({ ...newModule, title: e.target.value })}
+                  className="sm:col-span-2 p-2 rounded-xl border border-slate-300 bg-white text-xs"
+                />
+                <button type="submit" className="py-2 px-3 rounded-xl bg-[#F5B800] text-slate-950 font-bold text-xs">
+                  + Adaugă Modul
+                </button>
+                <textarea
+                  required
+                  rows={2}
+                  placeholder="Conținutul modulului..."
+                  value={newModule.content}
+                  onChange={e => setNewModule({ ...newModule, content: e.target.value })}
+                  className="sm:col-span-4 p-2 rounded-xl border border-slate-300 bg-white text-xs"
+                />
+              </form>
 
-              <div className="flex flex-wrap gap-2">
-                {customTests.map(ct => {
-                  const isEditing = editingTestId === ct.id;
-                  return (
-                    <div
-                      key={ct.id}
-                      className={`px-3 py-2 rounded-xl border text-xs flex items-center gap-2 max-w-full ${
-                        isEditing ? 'bg-amber-50 border-[#F5B800] font-black' : 'bg-slate-50 border-slate-200 font-semibold'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => startEditingTest(ct)}
-                        className="flex items-center gap-1.5 text-left truncate"
-                      >
-                        <Edit3 className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                        <span className="truncate">{ct.label}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteCustomTest(ct.id)}
-                        className="text-red-600 hover:text-red-800 p-0.5 shrink-0"
-                        title="Șterge testul"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 min-w-0">
-                <div className="grid sm:grid-cols-4 gap-3">
-                  <input
-                    type="number"
-                    min={1}
-                    placeholder="Nr. Test"
-                    value={draftTest.testNumber}
-                    onChange={e => setDraftTest(prev => ({ ...prev, testNumber: Number(e.target.value) || 1 }))}
-                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
-                  />
-                  <input
-                    placeholder="Titlu test (ex. Test 103)"
-                    value={draftTest.label}
-                    onChange={e => setDraftTest(prev => ({ ...prev, label: e.target.value }))}
-                    className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
-                  />
-                  <select
-                    value={draftTest.requiredPlan || 'Standard'}
-                    onChange={e => setDraftTest(prev => ({
-                      ...prev,
-                      requiredPlan: e.target.value,
-                      requiresPaid: e.target.value !== 'Basic'
-                    }))}
-                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
-                  >
-                    <option value="Basic">Acces: Basic (Gratuit)</option>
-                    <option value="Standard">Acces: Standard / Premium</option>
-                    <option value="Premium">Acces: Doar Premium</option>
-                  </select>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap gap-1.5">
-                    {draftSlots.map((sl, idx) => {
-                      const activeQ = idx === activeDraftQuestionIdx;
-                      const hasText = Boolean(sl.question_text?.trim());
-                      return (
-                        <button
-                          key={sl.id || idx}
-                          type="button"
-                          onClick={() => setActiveDraftQuestionIdx(idx)}
-                          className={`w-8 h-8 rounded-lg text-xs font-black transition ${
-                            activeQ
-                              ? 'bg-slate-900 text-[#F5B800]'
-                              : hasText
-                              ? 'bg-amber-100 text-amber-950 border border-amber-300'
-                              : 'bg-white text-slate-600 border border-slate-200'
-                          }`}
-                        >
-                          {idx + 1}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={fillDraftQuestionsFromBank}
-                    className="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-slate-900 font-bold text-xs"
-                  >
-                    Prepopulează toate cele 20 întrebări din bancă
-                  </button>
-                </div>
-
-                <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3 min-w-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-black text-slate-900">
-                      Întrebarea {activeDraftQuestionIdx + 1} din 20
-                    </span>
+              {editingModule && (
+                <form onSubmit={saveEditedModule} className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5">
+                  <div className="text-xs font-black uppercase text-amber-900">Editează modulul #{editingModule.order_index}</div>
+                  <div className="grid sm:grid-cols-4 gap-2">
                     <input
                       type="number"
                       min={1}
-                      max={17}
-                      value={currentDraftQ.law_number}
-                      onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { law_number: Number(e.target.value) || 11 })}
-                      className="w-24 px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-bold"
-                      title="Numărul legii (1-17)"
+                      value={editingModule.order_index}
+                      onChange={e => setEditingModule({ ...editingModule, order_index: e.target.value })}
+                      className="p-2 rounded-xl border border-slate-300 bg-white text-xs"
                     />
-                  </div>
-
-                  <input
-                    placeholder={`Enunțul întrebării ${activeDraftQuestionIdx + 1}...`}
-                    value={currentDraftQ.question_text}
-                    onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { question_text: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
-                  />
-
-                  <div className="grid sm:grid-cols-2 gap-2">
-                    {[0, 1, 2, 3].map(oIdx => (
-                      <input
-                        key={oIdx}
-                        placeholder={`Varianta ${oIdx + 1}`}
-                        value={currentDraftQ.options[oIdx] || ''}
-                        onChange={e =>
-                          updateDraftQuestion(activeDraftQuestionIdx, prevQ => {
-                            const nextOpts = [...prevQ.options];
-                            nextOpts[oIdx] = e.target.value;
-                            return { ...prevQ, options: nextOpts };
-                          })
-                        }
-                        className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                      />
-                    ))}
-                  </div>
-
-                  <div className="grid sm:grid-cols-3 gap-2">
-                    <select
-                      value={currentDraftQ.correct_index}
-                      onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { correct_index: Number(e.target.value) })}
-                      className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
-                    >
-                      <option value={0}>Varianta 1 corectă</option>
-                      <option value={1}>Varianta 2 corectă</option>
-                      <option value={2}>Varianta 3 corectă</option>
-                      <option value={3}>Varianta 4 corectă</option>
-                    </select>
                     <input
-                      placeholder="Explicația regulamentară..."
-                      value={currentDraftQ.explanation || ''}
-                      onChange={e => updateDraftQuestion(activeDraftQuestionIdx, { explanation: e.target.value })}
-                      className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      required
+                      value={editingModule.title}
+                      onChange={e => setEditingModule({ ...editingModule, title: e.target.value })}
+                      className="sm:col-span-3 p-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
                     />
                   </div>
-                </div>
+                  <textarea
+                    required
+                    rows={3}
+                    value={editingModule.content}
+                    onChange={e => setEditingModule({ ...editingModule, content: e.target.value })}
+                    className="w-full p-2 rounded-xl border border-slate-300 bg-white text-xs"
+                  />
+                  <div className="flex gap-2">
+                    <button type="submit" className="px-4 py-1.5 rounded-xl bg-[#16A34A] text-white font-bold text-xs">Salvează modulul</button>
+                    <button type="button" onClick={() => setEditingModule(null)} className="px-4 py-1.5 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">Anulează</button>
+                  </div>
+                </form>
+              )}
+
+              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                {modulesList.map(mod => (
+                  <div key={mod.id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs min-w-0">
+                    <div className="min-w-0 flex-1">
+                      <span className="font-bold text-slate-900 break-words">
+                        Modulul {mod.order_index}: {mod.title}
+                      </span>
+                      <p className="text-slate-600 line-clamp-1 mt-0.5 break-words">{mod.content}</p>
+                    </div>
+                    <div className="flex gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setEditingModule({ ...mod })}
+                        className="px-3 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold"
+                      >
+                        Editează
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteModuleAdmin(mod.id)}
+                        className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold"
+                      >
+                        Șterge
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
-            <form onSubmit={addQuestionAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
-              <h3 className="font-bold">5. Adaugă Întrebare Nouă în Banca de Teste</h3>
-              <input required placeholder="Enunțul întrebării..." value={newQ.question_text} onChange={e => setNewQ({ ...newQ, question_text: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-              <div className="grid sm:grid-cols-2 gap-2">
-                <input required placeholder="Varianta 1" value={newQ.o0} onChange={e => setNewQ({ ...newQ, o0: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                <input required placeholder="Varianta 2" value={newQ.o1} onChange={e => setNewQ({ ...newQ, o1: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                <input required placeholder="Varianta 3" value={newQ.o2} onChange={e => setNewQ({ ...newQ, o2: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-                <input required placeholder="Varianta 4" value={newQ.o3} onChange={e => setNewQ({ ...newQ, o3: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-              </div>
-              <div className="grid sm:grid-cols-2 gap-2">
-                <select value={newQ.correct_index} onChange={e => setNewQ({ ...newQ, correct_index: Number(e.target.value) })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-                  <option value={0}>Varianta 1 este corectă</option><option value={1}>Varianta 2 este corectă</option><option value={2}>Varianta 3 este corectă</option><option value={3}>Varianta 4 este corectă</option>
-                </select>
-                <input placeholder="Explicația regulamentară..." value={newQ.explanation} onChange={e => setNewQ({ ...newQ, explanation: e.target.value })} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-              </div>
-              <button type="submit" className="px-4 py-2 rounded-xl bg-[#16A34A] text-white font-bold text-xs">Salvează Întrebarea</button>
-            </form>
-
             <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
-              <h3 className="font-bold">Gestiune Întrebări Existente ({questions.length})</h3>
-              <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+              <h3 className="font-bold">8. Gestiune Întrebări din Banca de Teste ({questions.length})</h3>
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                 {questions.map((q, idx) => (
-                  <div key={q.id || idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-900 truncate">{idx + 1}. {q.question_text}</div>
-                      <div className="text-slate-500 truncate">Corect: {q.options?.[q.correct_index] || ''}</div>
+                  <div key={q.id || idx} className="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs min-w-0">
+                    <div className="min-w-0 flex-1">
+                      <span className="font-bold text-slate-900 break-words">
+                        {idx + 1}. {q.law_number ? `[Legea ${q.law_number}] ` : ''}{q.question_text}
+                      </span>
+                      {Array.isArray(q.options) && q.options[q.correct_index] && (
+                        <div className="text-[#16A34A] font-semibold mt-0.5 break-words">
+                          Corect: {q.options[q.correct_index]}
+                        </div>
+                      )}
                     </div>
                     {q.id && (
-                      <button type="button" onClick={() => deleteQuestionAdmin(q.id)} className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-600 text-red-700 hover:text-white font-bold shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => deleteQuestionAdmin(q.id)}
+                        className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 font-bold shrink-0"
+                      >
                         Șterge
                       </button>
                     )}
@@ -4833,120 +5034,50 @@ export default function App() {
               </div>
             </div>
 
-            <form onSubmit={addModuleAdmin} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
-              <h3 className="font-bold">6. Adaugă Modul Nou în Secțiunea „Modul”</h3>
-              <div className="grid sm:grid-cols-4 gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  placeholder="Ordine (ex. 1)"
-                  value={newModule.order_index}
-                  onChange={e => setNewModule({ ...newModule, order_index: e.target.value })}
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-                <input
-                  required
-                  placeholder="Titlu modul (ex. Modulul 1 – Principii de arbitraj)"
-                  value={newModule.title}
-                  onChange={e => setNewModule({ ...newModule, title: e.target.value })}
-                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-              </div>
-              <textarea
-                required
-                rows={4}
-                placeholder="Conținutul modulului..."
-                value={newModule.content}
-                onChange={e => setNewModule({ ...newModule, content: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-xs">Salvează Modulul</button>
-            </form>
-
-            {editingModule && (
-              <form onSubmit={saveEditedModule} className="bg-amber-50 p-5 rounded-2xl border border-amber-300 space-y-3 min-w-0">
-                <h3 className="font-bold text-sm text-amber-950 break-words">Editează Modulul: {editingModule.title}</h3>
-                <div className="grid sm:grid-cols-4 gap-2">
-                  <input
-                    type="number"
-                    min={1}
-                    required
-                    value={editingModule.order_index}
-                    onChange={e => setEditingModule({ ...editingModule, order_index: e.target.value })}
-                    className="px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
-                  />
-                  <input
-                    required
-                    value={editingModule.title}
-                    onChange={e => setEditingModule({ ...editingModule, title: e.target.value })}
-                    className="sm:col-span-3 px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
-                  />
-                </div>
-                <textarea
-                  required
-                  rows={4}
-                  value={editingModule.content}
-                  onChange={e => setEditingModule({ ...editingModule, content: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
-                />
-                <div className="flex gap-2">
-                  <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Salvează</button>
-                  <button type="button" onClick={() => setEditingModule(null)} className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-xs">Anulează</button>
-                </div>
-              </form>
-            )}
-
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
-              <h3 className="font-bold">Gestiune Module Existente ({modulesList.length})</h3>
-              <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
-                {modulesList.map(m => (
-                  <div key={m.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs min-w-0">
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-900 truncate">#{m.order_index} — {m.title}</div>
-                      <div className="text-slate-500 truncate">{m.content}</div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button type="button" onClick={() => setEditingModule(m)} className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-[#F5B800] text-slate-900 font-bold">
-                        Editează
-                      </button>
-                      <button type="button" onClick={() => deleteModuleAdmin(m.id)} className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-600 text-red-700 hover:text-white font-bold">
-                        Șterge
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 min-w-0">
-              <h3 className="font-bold">7. Mesaje Suport Prioritar (se păstrează 4 zile)</h3>
+            <div className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-3 min-w-0">
+              <h3 className="font-black text-base">9. Mesaje Suport Prioritar (Membri Premium)</h3>
               {messages.filter(m => m.channel === 'support').length === 0 ? (
                 <p className="text-xs text-slate-500">Nu există întrebări de suport prioritar în ultimele 4 zile.</p>
               ) : (
                 <div className="space-y-3">
-                  {messages.filter(m => m.channel === 'support').map((m, i) => (
-                    <div key={getMessageKey(m) || i} className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200 text-xs space-y-2 min-w-0">
-                      <div className="flex flex-wrap justify-between gap-2">
-                        <span className="font-bold text-slate-900 break-words">{m.sender_name}</span>
-                        <span className="text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
-                      </div>
-                      <p className="text-slate-800 whitespace-pre-wrap break-words">{m.content}</p>
-                      {m.user_id && (
-                        <div className="flex gap-2 pt-1 min-w-0">
-                          <input
-                            placeholder="Scrie răspuns privat doar pentru acest membru..."
-                            value={replyTexts[i] || ''}
-                            onChange={e => setReplyTexts({ ...replyTexts, [i]: e.target.value })}
-                            className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs min-w-0"
-                          />
-                          <button type="button" onClick={() => replyPrioritySupport(m.user_id, i)}
-                            className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-xs shrink-0">
-                            Răspunde
-                          </button>
+                  {messages.filter(m => m.channel === 'support').map((m, idx) => {
+                    const repliesForUser = messages.filter(r => r.channel === 'support-reply-' + m.user_id);
+                    return (
+                      <div key={getMessageKey(m) || idx} className="p-4 rounded-xl bg-amber-50/50 border border-amber-200 space-y-2.5 text-xs min-w-0">
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <span className="font-bold text-slate-900 break-words">{m.sender_name}</span>
+                          <span className="text-slate-500">{new Date(m.created_at).toLocaleString('ro-RO')}</span>
                         </div>
-                      )}
-                    </div>
-                  ))}
+                        <p className="text-slate-800 whitespace-pre-wrap break-words">{m.content}</p>
+                        {repliesForUser.length > 0 && (
+                          <div className="pl-3 border-l-2 border-[#16A34A] space-y-1">
+                            {repliesForUser.map((r, rIdx) => (
+                              <div key={getMessageKey(r) || rIdx} className="text-[11px] text-emerald-900 bg-emerald-50 p-2 rounded-lg break-words">
+                                <strong>{r.sender_name}:</strong> {r.content}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {m.user_id && (
+                          <div className="flex gap-2 pt-1 min-w-0">
+                            <input
+                              placeholder="Scrie răspunsul privat pentru acest membru..."
+                              value={replyTexts[idx] || ''}
+                              onChange={e => setReplyTexts({ ...replyTexts, [idx]: e.target.value })}
+                              className="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs min-w-0"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => replyPrioritySupport(m.user_id, idx)}
+                              className="px-4 py-2 rounded-xl bg-[#16A34A] text-white font-bold text-xs shrink-0"
+                            >
+                              Răspunde
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
