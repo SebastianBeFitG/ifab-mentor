@@ -7,6 +7,7 @@ import {
 import { supabase, PDF_BUCKET } from './supabase';
 import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './data';
 import Legea1Module from './components/Legea1Module';
+import ModuleQuiz from './components/ModuleQuiz';
 
 const CUSTOM_TESTS_STORAGE_KEY = 'ifab_mentor_custom_tests_v1';
 const WEB3FORMS_ACCESS_KEY = '15fb2e80-ff00-4c5f-8b54-ff49bfaa58f7';
@@ -3944,6 +3945,18 @@ export default function App() {
             )}
           </div>
         )}
+
+        {tab === 'modules' && !restrictedLaw1Notice && (() => {
+          const n = showLegea1Interactive ? 1 : showVarInteractive ? 18 : showAmendments2026Interactive ? 19
+            : Number(interactiveLawNumber || activeModule?.order_index || 0);
+          // același acces ca la module: Basic 1-3, Standard 1-5, Premium/Admin 1-19
+          if (!n || n > maxAllowedModules) return null;
+          const quizId = `quiz-modul-${n}`;
+          return (
+            <ModuleQuiz key={n} number={n} dbQuestions={questions} done={completedIds.includes(quizId)}
+              onPass={() => handleCompleteModuleOrLaw1(quizId, 25)} />
+          );
+        })()}
 
         {tab === 'quiz' && (
           <div
