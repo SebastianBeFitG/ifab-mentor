@@ -1991,6 +1991,7 @@ export default function App() {
     match_date: '2026-12-30', match_time: '15:00', competition: 'Liga 3',
     match_title: '', role: 'Arbitru', fee: '350'
   });
+  const [editingMatch, setEditingMatch] = useState(null);
 
   const [messages, setMessages] = useState([]);
   const [chatChannel, setChatChannel] = useState('general');
@@ -2515,6 +2516,15 @@ export default function App() {
     return () => clearInterval(t);
   }, [quizActive, timeLeft]);
 
+  // Meciurile cu data mai veche de 1 lună se șterg automat
+  function getMatchCutoffDate() {
+    const now = new Date();
+    const lastDayPrevMonth = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+    const d = new Date(now.getFullYear(), now.getMonth() - 1, Math.min(now.getDate(), lastDayPrevMonth));
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
   async function loadUserData(u) {
     setUser(u);
     const { data: prof } = await supabase.from('profiles').select('*').eq('id', u.id).single();
@@ -2574,6 +2584,10 @@ export default function App() {
 
     const { data: dbRes } = await supabase.from('test_results').select('*').eq('user_id', u.id).order('completed_at', { ascending: false });
     if (dbRes) setHistory(dbRes);
+
+    const matchCutoff = getMatchCutoffDate();
+    const { error: matchCleanupError } = await supabase.from('matches').delete().eq('user_id', u.id).lt('match_date', matchCutoff);
+    if (matchCleanupError) console.warn('Curățarea meciurilor vechi a eșuat:', matchCleanupError.message);
 
     const { data: dbMatches } = await supabase.from('matches').select('*').eq('user_id', u.id).order('match_date', { ascending: false });
     if (dbMatches) setMatches(dbMatches);
@@ -2768,13 +2782,70 @@ export default function App() {
     setLessons(lessons.filter(x => x.id !== doc.id));
   }
 
+  const isSameMatch = (a, b) => (a.id ? a.id === b.id : a === b);
+
+  function resetMatchForm() {
+    setEditingMatch(null);
+    setNewMatch(prev => ({ ...prev, match_title: '' }));
+  }
+
+  function startEditMatch(m) {
+    setEditingMatch(m);
+    if (m.county) setSelectedCounty(m.county);
+    setNewMatch({
+      match_date: m.match_date || '', match_time: m.match_time || '', competition: m.competition || '',
+      match_title: m.match_title || '', role: m.role || 'Arbitru', fee: String(m.fee ?? '')
+    });
+  }
+
+  async function deleteMatch(m) {
+    if (!window.confirm(`Ștergi meciul „${m.match_title}” din ${m.match_date}?`)) return;
+    if (user && m.id) {
+      const { data, error } = await supabase.from('matches').delete().eq('id', m.id).select();
+      if (error || !data?.length) {
+        alert('Meciul nu a putut fi șters. Verifică politica DELETE pentru tabelul matches în Supabase.');
+        return;
+      }
+    }
+    setMatches(prev => prev.filter(x => !isSameMatch(x, m)));
+    if (editingMatch && isSameMatch(editingMatch, m)) resetMatchForm();
+  }
+
   async function addMatch(e) {
     e.preventDefault();
     if (!newMatch.match_title) return;
+    if (newMatch.match_date && newMatch.match_date < getMatchCutoffDate()) {
+      alert('Meciul este mai vechi de 1 lună și ar fi șters automat. Alege o dată mai recentă.');
+      return;
+    }
     const item = { ...newMatch, county: selectedCounty, user_id: user?.id };
-    setMatches([item, ...matches]);
-    setNewMatch({ ...newMatch, match_title: '' });
-    if (user) await supabase.from('matches').insert(item);
+
+    if (editingMatch) {
+      let saved = { ...editingMatch, ...item };
+      if (user && editingMatch.id) {
+        const { data, error } = await supabase.from('matches').update(item).eq('id', editingMatch.id).select();
+        if (error || !data?.length) {
+          alert('Modificarea nu a putut fi salvată. Verifică politica UPDATE pentru tabelul matches în Supabase.');
+          return;
+        }
+        saved = data[0];
+      }
+      setMatches(prev => prev.map(x => (isSameMatch(x, editingMatch) ? saved : x)));
+      resetMatchForm();
+      return;
+    }
+
+    let saved = item;
+    if (user) {
+      const { data, error } = await supabase.from('matches').insert(item).select();
+      if (error) {
+        alert('Meciul nu a putut fi salvat: ' + error.message);
+        return;
+      }
+      if (data?.length) saved = data[0];
+    }
+    setMatches(prev => [saved, ...prev]);
+    setNewMatch(prev => ({ ...prev, match_title: '' }));
   }
 
   async function syncFederation() {
@@ -2782,8 +2853,17 @@ export default function App() {
       { user_id: user?.id, match_date: '2027-01-09', match_time: '14:00', competition: 'Liga 3', county: selectedCounty, match_title: 'CSM Vaslui vs. Știința Miroslava', role: 'Arbitru', fee: '450' },
       { user_id: user?.id, match_date: '2027-01-12', match_time: '12:00', competition: 'Liga de Tineret', county: selectedCounty, match_title: 'FC Rapid U19 vs. Farul U19', role: 'Arbitru asistent', fee: '300' }
     ];
-    setMatches([...demoSync, ...matches]);
-    if (user) await supabase.from('matches').insert(demoSync);
+    // păstrăm ID-urile din baza de date, ca meciurile să poată fi editate/șterse imediat
+    let added = demoSync.filter(m => m.match_date >= getMatchCutoffDate());
+    if (user && added.length) {
+      const { data, error } = await supabase.from('matches').insert(added).select();
+      if (error) {
+        alert('Sincronizarea a eșuat: ' + error.message);
+        return;
+      }
+      if (data?.length) added = data;
+    }
+    setMatches(prev => [...added, ...prev]);
     alert(`Sincronizat cu platforma FRF / CCA / AJF ${selectedCounty}!`);
   }
 
@@ -4266,13 +4346,17 @@ export default function App() {
               </select>
               <div className="flex gap-2">
                 <input type="number" placeholder="Barem (lei)" value={newMatch.fee} onChange={e => setNewMatch({ ...newMatch, fee: e.target.value })} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm min-w-0" />
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-sm shrink-0">Adaugă</button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] font-bold text-sm shrink-0">{editingMatch ? 'Salvează' : 'Adaugă'}</button>
+                {editingMatch && (
+                  <button type="button" onClick={resetMatchForm} className="px-3 py-2 rounded-xl border border-slate-300 font-bold text-sm shrink-0">Anulează</button>
+                )}
               </div>
             </form>
+            <p className="text-xs text-slate-500">Meciurile rămân în istoric 1 lună de la data disputării, apoi se șterg automat.</p>
             <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="bg-slate-100 text-xs uppercase">
-                  <tr><th className="p-3">Data & Ora</th><th className="p-3">Competiție</th><th className="p-3">Meci</th><th className="p-3">Rol</th><th className="p-3">Barem</th></tr>
+                  <tr><th className="p-3">Data & Ora</th><th className="p-3">Competiție</th><th className="p-3">Meci</th><th className="p-3">Rol</th><th className="p-3">Barem</th><th className="p-3">Acțiuni</th></tr>
                 </thead>
                 <tbody>
                   {matches.map((m, i) => (
@@ -4282,6 +4366,14 @@ export default function App() {
                       <td className="p-3">{m.match_title}</td>
                       <td className="p-3">{m.role}</td>
                       <td className="p-3 font-bold text-[#16A34A] whitespace-nowrap">{m.fee} lei</td>
+                      <td className="p-3 whitespace-nowrap">
+                        <button type="button" onClick={() => startEditMatch(m)} title="Editează" aria-label="Editează meciul" className="p-2 rounded-lg hover:bg-slate-100">
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button type="button" onClick={() => deleteMatch(m)} title="Șterge" aria-label="Șterge meciul" className="p-2 rounded-lg text-red-600 hover:bg-red-50">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
