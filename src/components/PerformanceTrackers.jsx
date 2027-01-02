@@ -744,7 +744,7 @@ export function VideoTestsSection({
       <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-[11px] font-black">
-            Exclusiv Premium • Raport de Promovare
+            Exclusiv Premium • Scor în Raportul de Promovare
           </span>
           <h2 className="font-black text-xl text-slate-900 flex items-center gap-2">
             <PlaySquare className="w-5 h-5 text-[#F5B800]" /> Teste Video
@@ -752,7 +752,7 @@ export function VideoTestsSection({
           <p className="text-xs text-slate-600">
             {isAdmin
               ? 'Ca administrator, poți încărca fișiere video din dispozitiv sau linkuri, edita și șterge testele video.'
-              : 'Vizionează testele video și trimite decizia ta — răspunsurile se salvează automat în Raportul de Promovare.'}
+              : 'Vizionează testele video și trimite decizia ta — răspunsul tău calculează scorul din Raportul de Promovare.'}
           </p>
         </div>
         {videos.length > 0 && (
@@ -920,13 +920,13 @@ export function VideoTestsSection({
                           ? 'bg-emerald-100 text-emerald-800'
                           : savedResp.isCorrect === false
                           ? 'bg-red-100 text-red-800'
-                          : 'bg-blue-100 text-blue-800'
+                          : 'bg-slate-100 text-slate-700'
                       }`}>
                         {savedResp.isCorrect === true
-                          ? 'CORECT • În raport'
+                          ? 'CORECT • Contribuie la scor'
                           : savedResp.isCorrect === false
-                          ? 'GREȘIT • În raport'
-                          : 'Salvat în raport'}
+                          ? 'GREȘIT • Contribuie la scor'
+                          : 'Evaluat'}
                       </span>
                     )}
                   </div>
@@ -947,7 +947,7 @@ export function VideoTestsSection({
                   </select>
 
                   <input
-                    placeholder="Argumentare scurtă (opțional, intră în Raportul de Promovare)..."
+                    placeholder="Argumentare scurtă (opțional)..."
                     value={currentNote}
                     onChange={e =>
                       setDraftAnswers(prev => ({
@@ -962,7 +962,7 @@ export function VideoTestsSection({
                     type="submit"
                     className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition"
                   >
-                    {savedResp ? 'Actualizează Decizia în Raport' : 'Trimite Decizia în Raport'}
+                    {savedResp ? 'Actualizează Răspunsul & Scorul' : 'Trimite Răspunsul pentru Scor'}
                   </button>
 
                   {savedResp && (
@@ -982,7 +982,7 @@ export function VideoTestsSection({
                             ? 'CORECT'
                             : savedResp.isCorrect === false
                             ? 'GREȘIT'
-                            : 'ÎNREGISTRAT'}
+                            : 'FĂRĂ BAREM'}
                         </span>
                       </div>
                       {savedResp.note && (
@@ -1085,37 +1085,4 @@ export function EvaluationsTracker({ logs = [], matches = [], onSave }) {
       </div>
     </div>
   );
-}
-
-export function computeVideoTestsReportMetrics(responsesObj = {}) {
-  const entries = Object.values(responsesObj || {}).filter(r => r && r.decision);
-  const graded = entries.filter(r => typeof r.isCorrect === 'boolean');
-  const totalGraded = graded.length;
-  const correctCount = graded.filter(r => r.isCorrect === true).length;
-
-  const accuracyPct = totalGraded > 0 ? Math.round((correctCount / totalGraded) * 100) : 0;
-  const gradeOutOf10 = totalGraded > 0 ? Number(((correctCount / totalGraded) * 10).toFixed(2)) : 0;
-
-  return {
-    totalAnswered: entries.length,
-    totalGraded,
-    correctCount,
-    wrongCount: totalGraded - correctCount,
-    accuracyPct,
-    gradeOutOf10
-  };
-}
-
-export function computeCombinedPromotionAverage({
-  videoTestsAccuracyPct = 0,
-  hasVideoTests = false,
-  otherScoresOn10 = []
-}) {
-  const scores = [...otherScoresOn10.filter(n => typeof n === 'number' && !Number.isNaN(n))];
-  if (hasVideoTests) {
-    scores.push(Number(((videoTestsAccuracyPct / 100) * 10).toFixed(2)));
-  }
-  if (scores.length === 0) return 0;
-  const sum = scores.reduce((acc, val) => acc + val, 0);
-  return Number((sum / scores.length).toFixed(2));
 }
