@@ -1,3 +1,244 @@
+import React, { useState } from 'react';
+import {
+  Activity,
+  Video,
+  PlaySquare,
+  ClipboardCheck,
+  Plus,
+  Edit3,
+  Trash2,
+  Lock,
+  CheckCircle
+} from 'lucide-react';
+
+function PremiumLockedNotice({ title = 'Funcționalitate Premium', onGoSubs }) {
+  return (
+    <div className="bg-white p-6 rounded-2xl border-2 border-amber-300 text-center space-y-3 max-w-xl mx-auto">
+      <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center mx-auto">
+        <Lock className="w-5 h-5" />
+      </div>
+      <h3 className="font-black text-lg text-slate-900">{title}</h3>
+      <p className="text-xs text-slate-600">
+        Această secțiune este disponibilă pentru utilizatorii cu abonament Premium.
+      </p>
+      {onGoSubs && (
+        <button
+          type="button"
+          onClick={onGoSubs}
+          className="px-4 py-2.5 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs"
+        >
+          Vezi Abonamentele
+        </button>
+      )}
+    </div>
+  );
+}
+
+function getEmbedOrVideoSource(rawUrl = '') {
+  const url = String(rawUrl || '').trim();
+  if (!url) return { type: 'none', src: '' };
+
+  const ytMatch = url.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i
+  );
+  if (ytMatch?.[1]) {
+    return { type: 'iframe', src: `https://www.youtube.com/embed/${ytMatch[1]}` };
+  }
+
+  const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+  if (vimeoMatch?.[1]) {
+    return { type: 'iframe', src: `https://player.vimeo.com/video/${vimeoMatch[1]}` };
+  }
+
+  return { type: 'video', src: url };
+}
+
+export function FitnessTracker({ logs = [], onSave }) {
+  const [testType, setTestType] = useState('SDS / Yo-Yo');
+  const [resultValue, setResultValue] = useState('');
+  const [notesText, setNotesText] = useState('');
+
+  function handleAdd(e) {
+    e.preventDefault();
+    if (!resultValue.trim()) return;
+    const entry = {
+      id: `fit-${Date.now()}`,
+      testType,
+      resultValue: resultValue.trim(),
+      notes: notesText.trim(),
+      date: new Date().toISOString().slice(0, 10)
+    };
+    onSave?.([entry, ...logs]);
+    setResultValue('');
+    setNotesText('');
+  }
+
+  function handleRemove(id) {
+    onSave?.(logs.filter(item => item.id !== id));
+  }
+
+  return (
+    <div className="space-y-6 min-w-0">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-1">
+        <h2 className="font-black text-xl text-slate-900 flex items-center gap-2">
+          <Activity className="w-5 h-5 text-[#F5B800]" /> Pregătire Fizică & Teste Fizice
+        </h2>
+        <p className="text-xs text-slate-600">
+          Notează rezultatele testelor fizice, alergărilor de viteză și sesiunilor de refacere.
+        </p>
+      </div>
+
+      <form onSubmit={handleAdd} className="bg-white p-5 rounded-2xl border border-slate-200 grid sm:grid-cols-4 gap-3">
+        <select
+          value={testType}
+          onChange={e => setTestType(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+        >
+          <option value="SDS / Yo-Yo">SDS / Yo-Yo</option>
+          <option value="Sprinturi 40m">Sprinturi 40m</option>
+          <option value="Anduranță / Intervale">Anduranță / Intervale</option>
+          <option value="Mobilitate & Refacere">Mobilitate & Refacere</option>
+        </select>
+        <input
+          required
+          placeholder="Rezultat (ex. Nivel 19.2 / 5.75s)"
+          value={resultValue}
+          onChange={e => setResultValue(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+        />
+        <input
+          placeholder="Observații (opțional)..."
+          value={notesText}
+          onChange={e => setNotesText(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+        />
+        <button
+          type="submit"
+          className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5"
+        >
+          <Plus className="w-4 h-4" /> Adaugă Rezultat
+        </button>
+      </form>
+
+      <div className="space-y-2.5">
+        {logs.length === 0 ? (
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">
+            Nu există încă înregistrări la pregătirea fizică.
+          </div>
+        ) : (
+          logs.map((item, idx) => (
+            <div
+              key={item.id || idx}
+              className="bg-white p-4 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 text-xs"
+            >
+              <div className="space-y-0.5 min-w-0">
+                <div className="font-black text-slate-900">
+                  {item.testType || 'Test Fizic'} • <span className="text-emerald-700">{item.resultValue || item.text}</span>
+                </div>
+                <div className="text-slate-500">
+                  {item.date || ''} {item.notes ? `• ${item.notes}` : ''}
+                </div>
+              </div>
+              {item.id && (
+                <button
+                  type="button"
+                  onClick={() => handleRemove(item.id)}
+                  className="p-2 rounded-lg text-red-600 hover:bg-red-50 shrink-0"
+                  title="Șterge"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function VideoClipsTracker({ logs = [], onSave, isPremium = false, onGoSubs }) {
+  const [title, setTitle] = useState('');
+  const [law, setLaw] = useState('12');
+  const [notesText, setNotesText] = useState('');
+
+  if (!isPremium) {
+    return <PremiumLockedNotice title="Faze Video — Exclusiv Abonament Premium" onGoSubs={onGoSubs} />;
+  }
+
+  function handleAdd(e) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    const clip = {
+      id: `clip-${Date.now()}`,
+      title: title.trim(),
+      law: Number(law) || 12,
+      notes: notesText.trim(),
+      date: new Date().toISOString().slice(0, 10)
+    };
+    onSave?.([clip, ...logs]);
+    setTitle('');
+    setNotesText('');
+  }
+
+  return (
+    <div className="space-y-6 min-w-0">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-1">
+        <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-[11px] font-black">
+          Exclusiv Premium
+        </span>
+        <h2 className="font-black text-xl text-slate-900 flex items-center gap-2">
+          <Video className="w-5 h-5 text-[#F5B800]" /> Analiză Faze Video
+        </h2>
+        <p className="text-xs text-slate-600">
+          Salvează fazele analizate din meciuri și observațiile tale regulamentare.
+        </p>
+      </div>
+
+      <form onSubmit={handleAdd} className="bg-white p-5 rounded-2xl border border-slate-200 grid sm:grid-cols-4 gap-3">
+        <input
+          required
+          placeholder="Titlu fază (ex. Henț în suprafața de pedeapsă)"
+          value={title}
+          onChange={e => setTitle(e.target.value)}
+          className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+        />
+        <input
+          type="number"
+          min={1}
+          max={17}
+          value={law}
+          onChange={e => setLaw(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+        />
+        <button
+          type="submit"
+          className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5"
+        >
+          <Plus className="w-4 h-4" /> Salvează Faza
+        </button>
+        <input
+          placeholder="Observații / decizie..."
+          value={notesText}
+          onChange={e => setNotesText(e.target.value)}
+          className="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+        />
+      </form>
+
+      <div className="space-y-2.5">
+        {logs.map((item, idx) => (
+          <div key={item.id || idx} className="bg-white p-4 rounded-2xl border border-slate-200 text-xs space-y-1">
+            <div className="font-black text-slate-900">
+              Legea {item.law || 12} • {item.title}
+            </div>
+            {item.notes && <p className="text-slate-600">{item.notes}</p>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function VideoTestsSection({
   videos = [],
   onSave,
@@ -14,7 +255,6 @@ export function VideoTestsSection({
   const [expectedDecision, setExpectedDecision] = useState('Lovitură liberă directă (Fără cartonaș)');
   const [explanation, setExplanation] = useState('');
   const [editingId, setEditingId] = useState(null);
-
   const [draftAnswers, setDraftAnswers] = useState({});
 
   if (!isPremium && !isAdmin) {
@@ -60,7 +300,7 @@ export function VideoTestsSection({
 
     if (editingId) {
       const updated = videos.map(v => (v.id === editingId ? { ...v, ...payload } : v));
-      onSave(updated);
+      onSave?.(updated);
       resetForm();
       return;
     }
@@ -70,7 +310,7 @@ export function VideoTestsSection({
       ...payload,
       createdAt: new Date().toISOString().slice(0, 10)
     };
-    onSave([item, ...videos]);
+    onSave?.([item, ...videos]);
     resetForm();
   }
 
@@ -86,7 +326,7 @@ export function VideoTestsSection({
 
   function handleDelete(id) {
     if (!isAdmin) return;
-    onSave(videos.filter(v => v.id !== id));
+    onSave?.(videos.filter(v => v.id !== id));
     if (editingId === id) resetForm();
   }
 
@@ -354,6 +594,81 @@ export function VideoTestsSection({
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+export function EvaluationsTracker({ logs = [], matches = [], onSave }) {
+  const [observerName, setObserverName] = useState('');
+  const [grade, setGrade] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  function handleAdd(e) {
+    e.preventDefault();
+    if (!grade.trim() && !feedback.trim()) return;
+    const item = {
+      id: `eval-${Date.now()}`,
+      observerName: observerName.trim() || 'Observator',
+      grade: grade.trim(),
+      feedback: feedback.trim(),
+      date: new Date().toISOString().slice(0, 10)
+    };
+    onSave?.([item, ...logs]);
+    setObserverName('');
+    setGrade('');
+    setFeedback('');
+  }
+
+  return (
+    <div className="space-y-6 min-w-0">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="font-black text-xl text-slate-900 flex items-center gap-2">
+            <ClipboardCheck className="w-5 h-5 text-[#F5B800]" /> Evaluări & Rapoarte Observatori
+          </h2>
+          <p className="text-xs text-slate-600">
+            Gestionează notele de arbitraj și feedback-ul de la meciurile tale ({matches.length} meciuri înregistrate).
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleAdd} className="bg-white p-5 rounded-2xl border border-slate-200 grid sm:grid-cols-4 gap-3">
+        <input
+          placeholder="Observator / Meci"
+          value={observerName}
+          onChange={e => setObserverName(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+        />
+        <input
+          placeholder="Notă / Calificativ (ex. 8.4)"
+          value={grade}
+          onChange={e => setGrade(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+        />
+        <input
+          placeholder="Feedback / Aspecte de îmbunătățit..."
+          value={feedback}
+          onChange={e => setFeedback(e.target.value)}
+          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+        />
+        <button
+          type="submit"
+          className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5"
+        >
+          <CheckCircle className="w-4 h-4" /> Salvează Evaluarea
+        </button>
+      </form>
+
+      <div className="space-y-2.5">
+        {logs.map((item, idx) => (
+          <div key={item.id || idx} className="bg-white p-4 rounded-2xl border border-slate-200 text-xs space-y-1">
+            <div className="font-black text-slate-900">
+              {item.observerName || 'Evaluare'} {item.grade ? `• Notă: ${item.grade}` : ''}
+            </div>
+            {item.feedback && <p className="text-slate-600">{item.feedback}</p>}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
