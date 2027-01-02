@@ -15,16 +15,43 @@ import {
 } from 'lucide-react';
 
 const FITNESS_BENCHMARKS = {
-  'SDS / Yo-Yo': {
-    label: 'Single-Double Sprint (SDS) / Yo-Yo',
+  'SDS': {
+    label: 'Single-Double Sprint (SDS)',
     standards: [
-      { level: 'Lot A / SuperLiga', target: 'SDS ≤ 5.65s / Yo-Yo ≥ 19.4' },
-      { level: 'Lot B / Liga 2', target: 'SDS ≤ 5.85s / Yo-Yo ≥ 18.6' },
-      { level: 'Lot C / Liga 3', target: 'SDS ≤ 6.05s / Yo-Yo ≥ 17.8' },
-      { level: 'AJF / Stagiar', target: 'SDS ≤ 6.35s / Yo-Yo ≥ 16.5' }
+      { level: 'Lot A / SuperLiga', target: 'SDS ≤ 5.65s (timp limită lot elită)' },
+      { level: 'Lot B / Liga 2', target: 'SDS ≤ 5.85s' },
+      { level: 'Lot C / Liga 3', target: 'SDS ≤ 6.05s' },
+      { level: 'AJF / Stagiar', target: 'SDS ≤ 6.35s' }
     ]
   },
-  'Sprinturi 40m': {
+  'Cooper': {
+    label: 'Testul Cooper (alergare continuă 12 minute)',
+    standards: [
+      { level: 'Lot A / SuperLiga', target: '≥ 3.100 m în 12 min' },
+      { level: 'Lot B / Liga 2', target: '2.900 – 3.100 m în 12 min' },
+      { level: 'Lot C / Liga 3', target: '2.700 – 2.900 m în 12 min' },
+      { level: 'AJF / Stagiar', target: '2.400 – 2.700 m în 12 min' }
+    ]
+  },
+  'Yo-Yo': {
+    label: 'Yo-Yo Intermittent Recovery (IR1 / IR2)',
+    standards: [
+      { level: 'Lot A / SuperLiga', target: 'IR1 ≥ 19.4 / IR2 ≥ 21.0' },
+      { level: 'Lot B / Liga 2', target: 'IR1 ≥ 18.6 / IR2 ≥ 20.0' },
+      { level: 'Lot C / Liga 3', target: 'IR1 ≥ 17.8 / IR2 ≥ 19.0' },
+      { level: 'AJF / Stagiar', target: 'IR1 ≥ 16.5 / IR2 ≥ 18.0' }
+    ]
+  },
+  'ARIET': {
+    label: 'ARIET (Referee Intermittent Endurance Test)',
+    standards: [
+      { level: 'Lot A / SuperLiga', target: 'Nivel ≥ 17.5 (ritm ridicat)' },
+      { level: 'Lot B / Liga 2', target: 'Nivel ≥ 16.5' },
+      { level: 'Lot C / Liga 3', target: 'Nivel ≥ 15.5' },
+      { level: 'AJF / Stagiar', target: 'Nivel ≥ 14.0' }
+    ]
+  },
+  'Sprint 6x40': {
     label: '6 × 40m Sprinturi cu recuperare',
     standards: [
       { level: 'Lot A / SuperLiga', target: 'Media ≤ 5.55s (max 5.70s)' },
@@ -55,14 +82,24 @@ const FITNESS_BENCHMARKS = {
 const DECISION_OPTIONS = [
   'Jocul continuă (Fără abatere)',
   'Avantaj acordat',
+  'Avantaj acordat la DOGSO / SPA',
+  'Minge de arbitru (Legea 8 / Legea 9)',
   'Lovitură liberă directă (Fără cartonaș)',
   'Lovitură liberă directă + Cartonaș Galben (CG)',
   'Lovitură liberă directă + Cartonaș Roșu (CR)',
+  'DOGSO — Penalty + Cartonaș Galben (CG)',
+  'DOGSO — Cartonaș Roșu (CR)',
+  'SPA — Cartonaș Galben (CG)',
+  'Henț — Lovitură liberă directă / Penalty',
+  'Henț + Cartonaș Galben (CG) / Cartonaș Roșu (CR)',
+  'Fault grosolan — Cartonaș Roșu (CR)',
+  'Comportament violent — Cartonaș Roșu (CR)',
+  'Ofsaid — Participare activă (Lovitură liberă indirectă)',
   'Lovitură liberă indirectă',
   'Lovitură de pedeapsă (Penalty)',
   'Lovitură de pedeapsă + CG / CR',
-  'Ofsaid (Lovitură liberă indirectă)',
-  'Lovitură de colț / Lovitură de poartă / Margine'
+  'Lovitură de colț / Lovitură de poartă / Margine',
+  'Conduită bancă tehnică — Avertisment / CG / CR'
 ];
 
 function PremiumLockedNotice({ title = 'Funcționalitate Premium', onGoSubs }) {
@@ -121,14 +158,14 @@ function readVideoFileAsDataUrl(file) {
 }
 
 export function FitnessTracker({ logs = [], onSave }) {
-  const [testType, setTestType] = useState('SDS / Yo-Yo');
+  const [testType, setTestType] = useState('SDS');
   const [lotLevel, setLotLevel] = useState('Lot C / Liga 3');
   const [resultValue, setResultValue] = useState('');
   const [metricDetail, setMetricDetail] = useState('');
   const [status, setStatus] = useState('Promovat');
   const [notesText, setNotesText] = useState('');
 
-  const activeBenchmark = FITNESS_BENCHMARKS[testType] || FITNESS_BENCHMARKS['SDS / Yo-Yo'];
+  const activeBenchmark = FITNESS_BENCHMARKS[testType] || FITNESS_BENCHMARKS['SDS'];
 
   function handleAdd(e) {
     e.preventDefault();
@@ -215,7 +252,7 @@ export function FitnessTracker({ logs = [], onSave }) {
             <label className="block text-[11px] font-bold text-slate-600 mb-1">Rezultat / Scor</label>
             <input
               required
-              placeholder="ex. 5.82s / Nivel 18.8"
+              placeholder="ex. 5.82s / 2.950m / Nivel 18.8"
               value={resultValue}
               onChange={e => setResultValue(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
@@ -320,7 +357,7 @@ export function VideoClipsTracker({ logs = [], onSave, isPremium = false, onGoSu
   const [law, setLaw] = useState('12');
   const [videoUrl, setVideoUrl] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState('');
-  const [decision, setDecision] = useState(DECISION_OPTIONS[2]);
+  const [decision, setDecision] = useState(DECISION_OPTIONS[4]);
   const [decisionTimeSec, setDecisionTimeSec] = useState('2.4');
   const [isCorrect, setIsCorrect] = useState('corecta');
   const [notesText, setNotesText] = useState('');
@@ -573,7 +610,7 @@ export function VideoTestsSection({
   const [videoUrl, setVideoUrl] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState('');
   const [description, setDescription] = useState('');
-  const [expectedDecision, setExpectedDecision] = useState(DECISION_OPTIONS[2]);
+  const [expectedDecision, setExpectedDecision] = useState(DECISION_OPTIONS[4]);
   const [explanation, setExplanation] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [draftAnswers, setDraftAnswers] = useState({});
@@ -590,7 +627,7 @@ export function VideoTestsSection({
     setVideoUrl('');
     setUploadedFileName('');
     setDescription('');
-    setExpectedDecision(DECISION_OPTIONS[2]);
+    setExpectedDecision(DECISION_OPTIONS[4]);
     setExplanation('');
     setAdminUploadMsg('');
   }
@@ -655,7 +692,7 @@ export function VideoTestsSection({
     setVideoUrl(item.videoUrl || '');
     setUploadedFileName(item.fileName || '');
     setDescription(item.description || '');
-    setExpectedDecision(item.expectedDecision || DECISION_OPTIONS[2]);
+    setExpectedDecision(item.expectedDecision || DECISION_OPTIONS[4]);
     setExplanation(item.explanation || '');
   }
 
@@ -671,7 +708,7 @@ export function VideoTestsSection({
     const chosenDecision =
       draftAnswers[item.id]?.decision ??
       existing.decision ??
-      DECISION_OPTIONS[2];
+      DECISION_OPTIONS[4];
     const chosenNote =
       draftAnswers[item.id]?.note !== undefined
         ? draftAnswers[item.id].note
@@ -816,7 +853,7 @@ export function VideoTestsSection({
             const currentDecision =
               draftAnswers[item.id]?.decision ??
               savedResp?.decision ??
-              DECISION_OPTIONS[2];
+              DECISION_OPTIONS[4];
             const currentNote =
               draftAnswers[item.id]?.note !== undefined
                 ? draftAnswers[item.id].note
