@@ -1,6 +1,20 @@
 import React, { useMemo } from 'react';
 import { Award, Printer, Activity, Video, ClipboardCheck, BookOpen } from 'lucide-react';
 
+export function computeCombinedPromotionAverage({
+  videoTestsAccuracyPct = 0,
+  hasVideoTests = false,
+  otherScoresOn10 = []
+}) {
+  const scores = [...otherScoresOn10.filter(n => typeof n === 'number' && !Number.isNaN(n))];
+  if (hasVideoTests) {
+    scores.push(Number(((videoTestsAccuracyPct / 100) * 10).toFixed(2)));
+  }
+  if (scores.length === 0) return 0;
+  const sum = scores.reduce((acc, val) => acc + val, 0);
+  return Number((sum / scores.length).toFixed(2));
+}
+
 export default function PromotionReport({
   profile,
   history = [],
@@ -84,6 +98,16 @@ export default function PromotionReport({
     ];
 
     const withData = activePillars.filter(p => p.hasData);
+    const otherScoresOn10 = activePillars
+      .filter(p => p.key !== 'video' && p.hasData)
+      .map(p => Number(((p.value / 100) * 10).toFixed(2)));
+
+    const combinedAvgOutOf10 = computeCombinedPromotionAverage({
+      videoTestsAccuracyPct: videoScore,
+      hasVideoTests: gradedVideoEntries.length > 0,
+      otherScoresOn10
+    });
+
     const readinessIndex = withData.length > 0
       ? Math.round(withData.reduce((s, p) => s + p.value, 0) / withData.length)
       : 0;
@@ -112,6 +136,7 @@ export default function PromotionReport({
       evalScore,
       activityScore,
       readinessIndex,
+      combinedAvgOutOf10,
       pillars: activePillars,
       videoBreakdown
     };
@@ -157,6 +182,9 @@ export default function PromotionReport({
           </div>
           <div className="text-5xl font-black tabular-nums">
             {stats.readinessIndex}<span className="text-xl text-slate-400"> / 100</span>
+          </div>
+          <div className="text-xs font-bold text-amber-300">
+            Medie combinată (1–10): {stats.combinedAvgOutOf10.toFixed(2)} / 10
           </div>
           <div className="w-full h-3 rounded-full bg-slate-700 overflow-hidden">
             <div
