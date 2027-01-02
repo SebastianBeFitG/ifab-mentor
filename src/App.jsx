@@ -1822,7 +1822,7 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [confirmPass, setConfirmPass] = useState('');
   const [fullName, setFullName] = useState('');
-  const [category, setCategory] = useState('Liga 4 / AJF');
+  const [category, setCategory] = useState('Stagiar / Școală Arbitri');
   const [authMsg, setAuthMsg] = useState('');
 
   const [tab, setTab] = useState('dashboard');
@@ -3326,7 +3326,7 @@ export default function App() {
                 <>
                   <input required placeholder="Nume complet" value={fullName} onChange={e => setFullName(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-slate-300" />
                   <select value={category} onChange={e => setCategory(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white">
-                    <option>Stagiar / Școală Arbitri</option><option>Liga 4 / Liga 5 (AJF)</option><option>Liga 3 (Lot C)</option><option>Liga 2 (Lot B)</option><option>SuperLiga (Lot A)</option>
+                    <option>Stagiar / Școală Arbitri</option><option>Liga 4 / Liga 5 (AJF)</option><option>Liga 3 (Lot C)</option><option>Liga 2 (Lot B)</option><option>SuperLiga (Lot A)</option><option>Arbitru FIFA</option>
                   </select>
                 </>
               )}
@@ -4145,8 +4145,7 @@ export default function App() {
           </div>
         )}
 
-        <ProgressExtras show={tab === 'progress'} ready={!!profile} history={history} xp={totalXp}
-          saved={isAdmin ? 5 : Number(notes.career_stage) || 0} onSave={n => saveProgress({ career_stage: n })} />
+        <ProgressExtras show={tab === 'progress'} history={history} category={profile?.category} isAdmin={isAdmin} />
         <Awards show={tab === 'progress'} ready={!!profile} isAdmin={isAdmin} history={history} matches={matches}
           messages={messages.filter(m => m.user_id === user?.id && !m.channel?.startsWith('support') && !isAdminNotificationChannel(m.channel))}
           completed={completedIds.length} xp={totalXp} saved={notes.awards_stats} onSave={stats => saveProgress({ awards_stats: stats })} />
