@@ -1,13 +1,76 @@
-import React, { useState } from 'react';
-import { Activity, Video, ClipboardCheck, Trash2, Plus } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Activity, Video, ClipboardCheck, Trash2, Plus, Lock, Edit3, PlaySquare } from 'lucide-react';
+
+const FITNESS_BENCHMARKS = {
+  SDS: 'Barem orientativ SDS: 6 runde / 40m cu recuperare standard conform categoriei (timp tipic sub ~6.5–7.5s/rundă în funcție de lot).',
+  'Yo-Yo': 'Barem orientativ Yo-Yo IR1: nivel 17–19+ pentru loturile superioare, nivel 15–16+ pentru eșaloanele județene/stagii.',
+  Cooper: 'Barem orientativ Cooper (12 min): peste 2.800–3.200 m pentru loturi de performanță, 2.400–2.750 m pentru nivel mediu/județean.',
+  'Sprint 40m': 'Barem orientativ Sprint 40m: sub 5.20–5.60 secunde în funcție de categorie și vârstă.',
+  '6x40m': 'Barem orientativ 6×40m: medie pe sprint ~5.40–6.00 secunde cu pauză de recuperare reglementată.',
+  'Distanță': 'Barem orientativ Meci: 9,5–12,5 km alergați total (cu sprinturi și intensitate mare adaptate categoriei).'
+};
+
+function getEmbedOrVideoSource(url = '') {
+  const clean = String(url || '').trim();
+  if (!clean) return { type: 'none', src: '' };
+
+  const ytMatch =
+    clean.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/) ||
+    clean.match(/youtube\.com\/shorts\/([A-Za-z0-9_-]{6,})/);
+  if (ytMatch && ytMatch[1]) {
+    return { type: 'iframe', src: `https://www.youtube.com/embed/${ytMatch[1]}` };
+  }
+
+  const vimeoMatch = clean.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  if (vimeoMatch && vimeoMatch[1]) {
+    return { type: 'iframe', src: `https://player.vimeo.com/video/${vimeoMatch[1]}` };
+  }
+
+  return { type: 'video', src: clean };
+}
+
+function PremiumLockedNotice({ title, onGoSubs }) {
+  return (
+    <div className="bg-white rounded-2xl border-2 border-[#F5B800] p-6 sm:p-8 text-center space-y-4 shadow-sm min-w-0">
+      <div className="w-12 h-12 rounded-2xl bg-amber-100 text-slate-900 flex items-center justify-center mx-auto">
+        <Lock className="w-6 h-6 text-amber-600" />
+      </div>
+      <div className="space-y-1.5 max-w-lg mx-auto">
+        <span className="inline-block px-3 py-0.5 rounded-full bg-amber-100 text-amber-950 text-xs font-black">
+          Exclusiv Abonament Premium
+        </span>
+        <h3 className="text-xl font-black text-slate-900">{title}</h3>
+        <p className="text-xs sm:text-sm text-slate-600">
+          Această secțiune este disponibilă exclusiv pentru membrii cu abonament <strong>Premium</strong>.
+        </p>
+      </div>
+      {onGoSubs && (
+        <button
+          type="button"
+          onClick={onGoSubs}
+          className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm"
+        >
+          Upgrade la Premium
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function FitnessTracker({ logs = [], onSave }) {
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [testType, setTestType] = useState('SDS');
+  const [testType, setTestType] = useState('Cooper');
   const [resultValue, setResultValue] = useState('');
-  const [unit, setUnit] = useState('secunde');
+  const [unit, setUnit] = useState('metri');
   const [passed, setPassed] = useState(true);
   const [notes, setNotes] = useState('');
+
+  useEffect(() => {
+    if (testType === 'Cooper') setUnit('metri');
+    else if (testType === 'Yo-Yo') setUnit('nivel');
+    else if (testType === 'Distanță') setUnit('km');
+    else setUnit('secunde');
+  }, [testType]);
 
   function handleAdd(e) {
     e.preventDefault();
@@ -19,7 +82,8 @@ export function FitnessTracker({ logs = [], onSave }) {
       resultValue: Number(resultValue),
       unit,
       passed,
-      notes: notes.trim()
+      notes: notes.trim(),
+      benchmark: FITNESS_BENCHMARKS[testType] || ''
     };
     onSave([entry, ...logs]);
     setResultValue('');
@@ -37,15 +101,16 @@ export function FitnessTracker({ logs = [], onSave }) {
           <Activity className="w-5 h-5 text-[#F5B800]" /> Pregătire Fizică & Teste
         </h2>
         <p className="text-xs text-slate-600">
-          Înregistrează rezultatele reale la testele fizice (SDS, Yo-Yo, Sprint 40m, Distanță meci). Aceste date alimentează direct Raportul de Promovare.
+          Înregistrează rezultatele reale la testele fizice (SDS, Yo-Yo, Cooper, Sprint 40m, 6×40m, Distanță meci). Baremele apar automat sub observații la selectarea testului.
         </p>
       </div>
 
       <form onSubmit={handleAdd} className="bg-white p-5 rounded-2xl border border-slate-200 grid sm:grid-cols-6 gap-3">
         <input type="date" value={date} onChange={e => setDate(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-        <select value={testType} onChange={e => setTestType(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+        <select value={testType} onChange={e => setTestType(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white font-semibold">
           <option value="SDS">Test SDS</option>
           <option value="Yo-Yo">Test Yo-Yo</option>
+          <option value="Cooper">Test Cooper (12 min)</option>
           <option value="Sprint 40m">Sprint 40m</option>
           <option value="6x40m">Sprinturi 6×40m</option>
           <option value="Distanță">Distanță alergată</option>
@@ -54,16 +119,16 @@ export function FitnessTracker({ logs = [], onSave }) {
           type="number"
           step="0.01"
           required
-          placeholder="Valoare (ex. 6.2)"
+          placeholder={testType === 'Cooper' ? 'Distanță (ex. 2950)' : 'Valoare (ex. 6.2)'}
           value={resultValue}
           onChange={e => setResultValue(e.target.value)}
           className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
         />
         <select value={unit} onChange={e => setUnit(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+          <option value="metri">metri</option>
           <option value="secunde">secunde</option>
           <option value="nivel">nivel</option>
           <option value="km">km</option>
-          <option value="metri">metri</option>
         </select>
         <select value={passed ? 'admis' : 'respins'} onChange={e => setPassed(e.target.value === 'admis')} className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
           <option value="admis">Admis / În barem</option>
@@ -72,12 +137,18 @@ export function FitnessTracker({ logs = [], onSave }) {
         <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5">
           <Plus className="w-4 h-4" /> Adaugă Test
         </button>
-        <input
-          placeholder="Observații (ex. vânt puternic, suprafață umedă, timp recuperare...)"
-          value={notes}
-          onChange={e => setNotes(e.target.value)}
-          className="sm:col-span-6 px-3 py-2 rounded-xl border border-slate-300 text-xs"
-        />
+
+        <div className="sm:col-span-6 space-y-2">
+          <input
+            placeholder="Observații (ex. ritm constant, suprafață tartan, puls final...)"
+            value={notes}
+            onChange={e => setNotes(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
+            <strong>Barem ({testType}):</strong> {FITNESS_BENCHMARKS[testType]}
+          </div>
+        </div>
       </form>
 
       <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
@@ -93,7 +164,7 @@ export function FitnessTracker({ logs = [], onSave }) {
                 <th className="p-3">Test</th>
                 <th className="p-3">Rezultat</th>
                 <th className="p-3">Status</th>
-                <th className="p-3">Observații</th>
+                <th className="p-3">Observații & Barem</th>
                 <th className="p-3">Șterge</th>
               </tr>
             </thead>
@@ -108,7 +179,12 @@ export function FitnessTracker({ logs = [], onSave }) {
                       {item.passed ? 'Admis' : 'Sub barem'}
                     </span>
                   </td>
-                  <td className="p-3 text-xs text-slate-600">{item.notes || '—'}</td>
+                  <td className="p-3 text-xs text-slate-600 space-y-1">
+                    <div>{item.notes || '—'}</div>
+                    <div className="text-[11px] text-amber-900 font-semibold">
+                      {item.benchmark || FITNESS_BENCHMARKS[item.testType] || ''}
+                    </div>
+                  </td>
                   <td className="p-3">
                     <button type="button" onClick={() => handleDelete(item.id)} className="p-1.5 rounded-lg text-red-600 hover:bg-red-50">
                       <Trash2 className="w-4 h-4" />
@@ -124,14 +200,17 @@ export function FitnessTracker({ logs = [], onSave }) {
   );
 }
 
-export function VideoClipsTracker({ logs = [], onSave }) {
+export function VideoClipsTracker({ logs = [], onSave, isPremium = false, onGoSubs }) {
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Fault tactic');
   const [isCorrect, setIsCorrect] = useState(true);
   const [reactionSec, setReactionSec] = useState('2.0');
-  const [videoUrl, setVideoUrl] = useState('');
   const [notes, setNotes] = useState('');
+
+  if (!isPremium) {
+    return <PremiumLockedNotice title="Faze Video — Exclusiv Abonament Premium" onGoSubs={onGoSubs} />;
+  }
 
   function handleAdd(e) {
     e.preventDefault();
@@ -143,12 +222,10 @@ export function VideoClipsTracker({ logs = [], onSave }) {
       category,
       isCorrect,
       reactionSec: Number(reactionSec) || 0,
-      videoUrl: videoUrl.trim(),
       notes: notes.trim()
     };
     onSave([entry, ...logs]);
     setTitle('');
-    setVideoUrl('');
     setNotes('');
   }
 
@@ -159,11 +236,14 @@ export function VideoClipsTracker({ logs = [], onSave }) {
   return (
     <div className="space-y-6 min-w-0">
       <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-1">
+        <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-[11px] font-black">
+          Exclusiv Premium
+        </span>
         <h2 className="font-black text-xl text-slate-900 flex items-center gap-2">
           <Video className="w-5 h-5 text-[#F5B800]" /> Analiză Faze Video
         </h2>
         <p className="text-xs text-slate-600">
-          Înregistrează fazele video analizate din meciuri sau pregătire, decizia luată și timpul de reacție. Aceste date generează graficul de acuratețe și analiza erorilor.
+          Înregistrează fazele video analizate din meciuri sau pregătire, decizia luată și timpul de reacție.
         </p>
       </div>
 
@@ -193,16 +273,10 @@ export function VideoClipsTracker({ logs = [], onSave }) {
           className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
         />
         <input
-          placeholder="Link video (opțional)"
-          value={videoUrl}
-          onChange={e => setVideoUrl(e.target.value)}
-          className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"
-        />
-        <input
           placeholder="Concluzie / Explicație regulamentară..."
           value={notes}
           onChange={e => setNotes(e.target.value)}
-          className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          className="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-300 text-xs"
         />
         <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5">
           <Plus className="w-4 h-4" /> Salvează Faza
@@ -233,11 +307,6 @@ export function VideoClipsTracker({ logs = [], onSave }) {
                   <td className="p-3">
                     <div className="font-bold text-slate-900">{item.title}</div>
                     {item.notes && <div className="text-xs text-slate-500">{item.notes}</div>}
-                    {item.videoUrl && (
-                      <a href={item.videoUrl} target="_blank" rel="noreferrer" className="text-xs text-amber-700 font-bold hover:underline">
-                        Deschide clip ↗
-                      </a>
-                    )}
                   </td>
                   <td className="p-3 font-semibold">{item.category}</td>
                   <td className="p-3">
@@ -257,6 +326,202 @@ export function VideoClipsTracker({ logs = [], onSave }) {
           </table>
         )}
       </div>
+    </div>
+  );
+}
+
+export function VideoTestsSection({ videos = [], onSave, isAdmin = false, isPremium = false, onGoSubs }) {
+  const [title, setTitle] = useState('');
+  const [lawNumber, setLawNumber] = useState('12');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [description, setDescription] = useState('');
+  const [editingId, setEditingId] = useState(null);
+
+  if (!isPremium && !isAdmin) {
+    return <PremiumLockedNotice title="Teste Video — Exclusiv Abonament Premium" onGoSubs={onGoSubs} />;
+  }
+
+  function resetForm() {
+    setEditingId(null);
+    setTitle('');
+    setLawNumber('12');
+    setVideoUrl('');
+    setDescription('');
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    if (!isAdmin) return;
+    if (!title.trim() || !videoUrl.trim()) return;
+
+    if (editingId) {
+      const updated = videos.map(v =>
+        v.id === editingId
+          ? {
+              ...v,
+              title: title.trim(),
+              lawNumber: Number(lawNumber) || 12,
+              videoUrl: videoUrl.trim(),
+              description: description.trim()
+            }
+          : v
+      );
+      onSave(updated);
+      resetForm();
+      return;
+    }
+
+    const item = {
+      id: `vtest-${Date.now()}`,
+      title: title.trim(),
+      lawNumber: Number(lawNumber) || 12,
+      videoUrl: videoUrl.trim(),
+      description: description.trim(),
+      createdAt: new Date().toISOString().slice(0, 10)
+    };
+    onSave([item, ...videos]);
+    resetForm();
+  }
+
+  function handleEdit(item) {
+    setEditingId(item.id);
+    setTitle(item.title || '');
+    setLawNumber(String(item.lawNumber || 12));
+    setVideoUrl(item.videoUrl || '');
+    setDescription(item.description || '');
+  }
+
+  function handleDelete(id) {
+    if (!isAdmin) return;
+    onSave(videos.filter(v => v.id !== id));
+    if (editingId === id) resetForm();
+  }
+
+  return (
+    <div className="space-y-6 min-w-0">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-1">
+        <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-[11px] font-black">
+          Exclusiv Premium
+        </span>
+        <h2 className="font-black text-xl text-slate-900 flex items-center gap-2">
+          <PlaySquare className="w-5 h-5 text-[#F5B800]" /> Teste Video
+        </h2>
+        <p className="text-xs text-slate-600">
+          Videoclipurile se redau direct în pagină (YouTube, Vimeo sau fișier video), fără a părăsi aplicația.
+        </p>
+      </div>
+
+      {isAdmin && (
+        <form onSubmit={handleSubmit} className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-3">
+          <div className="text-xs font-black uppercase text-slate-800">
+            {editingId ? 'Editează Test Video (Admin)' : 'Adaugă Test Video Nou (Admin)'}
+          </div>
+          <div className="grid sm:grid-cols-6 gap-3">
+            <input
+              required
+              placeholder="Titlu test video (ex. Test Video 1 - Henț & DOGSO)"
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+            <input
+              type="number"
+              min={1}
+              max={17}
+              value={lawNumber}
+              onChange={e => setLawNumber(e.target.value)}
+              placeholder="Legea (1-17)"
+              className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+            <input
+              required
+              placeholder="Link video (YouTube, Vimeo sau .mp4)"
+              value={videoUrl}
+              onChange={e => setVideoUrl(e.target.value)}
+              className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+          </div>
+          <input
+            placeholder="Întrebare / Indicație pentru arbitru..."
+            value={description}
+            onChange={e => setDescription(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5">
+              <Plus className="w-4 h-4" /> {editingId ? 'Salvează Modificările' : 'Adaugă Video'}
+            </button>
+            {editingId && (
+              <button type="button" onClick={resetForm} className="px-4 py-2 rounded-xl bg-slate-100 text-slate-800 font-bold text-xs">
+                Anulează
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+
+      {videos.length === 0 ? (
+        <div className="bg-white p-8 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+          Nu există încă teste video adăugate.
+        </div>
+      ) : (
+        <div className="grid md:grid-cols-2 gap-5">
+          {videos.map(item => {
+            const media = getEmbedOrVideoSource(item.videoUrl);
+            return (
+              <div key={item.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs flex flex-col justify-between min-w-0">
+                <div className="aspect-video w-full bg-slate-950">
+                  {media.type === 'iframe' ? (
+                    <iframe
+                      src={media.src}
+                      title={item.title}
+                      className="w-full h-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  ) : media.type === 'video' ? (
+                    <video src={media.src} controls className="w-full h-full object-contain bg-black" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
+                      Link video invalid
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-black uppercase text-amber-700">Legea {item.lawNumber || 12}</span>
+                      <h3 className="font-black text-base text-slate-900">{item.title}</h3>
+                    </div>
+                    {isAdmin && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(item)}
+                          title="Editează"
+                          className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item.id)}
+                          title="Șterge"
+                          className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {item.description && <p className="text-xs text-slate-600 leading-relaxed">{item.description}</p>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
