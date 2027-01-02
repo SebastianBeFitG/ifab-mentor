@@ -14,6 +14,44 @@ export default function PromotionReport({
   const videoLogs = Array.isArray(notes.video_logs) ? notes.video_logs : [];
   const evalLogs = Array.isArray(notes.evaluation_logs) ? notes.evaluation_logs : [];
 
+  const videoTestResponsesObj =
+    notes.video_test_responses && typeof notes.video_test_responses === 'object'
+      ? notes.video_test_responses
+      : {};
+  const videoTestResponseList = Object.values(videoTestResponsesObj).filter(
+    r => r && (r.decision || r.title)
+  );
+
+  // Combinăm fazele video salvate manual cu deciziile trimise de utilizator la Teste Video
+  const combinedVideoEntries = useMemo(() => {
+    const fromManual = videoLogs.map(v => ({
+      id: v.id || `vlog-${Math.random()}`,
+      title: v.title || v.category || 'Fază video',
+      category: v.category || 'Altele',
+      decision: v.decision || '',
+      note: v.note || '',
+      isCorrect: typeof v.isCorrect === 'boolean' ? v.isCorrect : null,
+      source: 'manual'
+    }));
+
+    const fromVideoTests = videoTestResponseList.map(r => ({
+      id: r.videoId || `vtest-${Math.random()}`,
+      title: r.title || 'Test Video',
+      category: r.lawNumber ? `Legea ${r.lawNumber}` : 'Teste Video',
+      decision: r.decision || '',
+      note: r.note || '',
+      isCorrect: typeof r.isCorrect === 'boolean' ? r.isCorrect : null,
+      source: 'video_test'
+    }));
+
+    return [...fromManual, ...fromVideoTests];
+  }, [videoLogs, videoTestResponseList]);
+
+  const gradedVideoEntries = useMemo(
+    () => combinedVideoEntries.filter(v => typeof v.isCorrect === 'boolean'),
+    [combinedVideoEntries]
+  );
+
   const stats = useMemo(() => {
     const rulesScore = history.length > 0
       ? Math.round((history.reduce((sum, h) => sum + (Number(h.score) || 0), 0) / (history.length * 20)) * 100)
@@ -23,8 +61,8 @@ export default function PromotionReport({
       ? Math.round((fitnessLogs.filter(f => f.passed).length / fitnessLogs.length) * 100)
       : 0;
 
-    const videoScore = videoLogs.length > 0
-      ? Math.round((videoLogs.filter(v => v.isCorrect).length / videoLogs.length) * 100)
+    const videoScore = gradedVideoEntries.length > 0
+      ? Math.round((gradedVideoEntries.filter(v => v.isCorrect).length / gradedVideoEntries.length) * 100)
       : 0;
 
     const evalAvg = evalLogs.length > 0
@@ -40,7 +78,7 @@ export default function PromotionReport({
     const activePillars = [
       { key: 'rules', label: 'Regulament', value: rulesScore, hasData: history.length > 0 },
       { key: 'fitness', label: 'Fizic', value: fitnessScore, hasData: fitnessLogs.length > 0 },
-      { key: 'video', label: 'Video', value: videoScore, hasData: videoLogs.length > 0 },
+      { key: 'video', label: 'Video', value: videoScore, hasData: gradedVideoEntries.length > 0 },
       { key: 'eval', label: 'Evaluări', value: evalScore, hasData: evalLogs.length > 0 },
       { key: 'activity', label: 'Activitate', value: activityScore, hasData: completedCount > 0 || matches.length > 0 }
     ];
@@ -51,18 +89,33 @@ export default function PromotionReport({
       : 0;
 
     const videoByCat = {};
-    for (const v of videoLogs) {
+    for (const v of gradedVideoEntries) {
       const cat = v.category || 'Altele';
       if (!videoByCat[cat]) videoByCat[cat] = { total: 0, errors: 0 };
       videoByCat[cat].total += 1;
       if (!v.isCorrect) videoByCat[cat].errors += 1;
     }
     const videoBreakdown = Object.entries(videoByCat)
-      .map(([cat, d]) => ({ cat, total: d.total, errors: d.errors, acc: Math.round(((d.total - d.errors) / d.total) * 100) }))
+      .map(([cat, d]) => ({
+        cat,
+        total: d.total,
+        errors: d.errors,
+        acc: Math.round(((d.total - d.errors) / d.total) * 100)
+      }))
       .sort((a, b) => a.acc - b.acc);
 
-    return { rulesScore, fitnessScore, videoScore, evalAvg, evalScore, activityScore, readinessIndex, pillars: activePillars, videoBreakdown };
-  }, [history, fitnessLogs, videoLogs, evalLogs, matches, completedCount, totalLessons]);
+    return {
+      rulesScore,
+      fitnessScore,
+      videoScore,
+      evalAvg,
+      evalScore,
+      activityScore,
+      readinessIndex,
+      pillars: activePillars,
+      videoBreakdown
+    };
+  }, [history, fitnessLogs, gradedVideoEntries, evalLogs, matches, completedCount, totalLessons]);
 
   const targetThreshold = 80;
   const cx = 130;
@@ -171,11 +224,17 @@ export default function PromotionReport({
           </div>
         </div>
         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-          <div className="font-bold text-slate-500 flex items-center gap-1.5"><Video className="w-3.5 h-3.5" /> Faze Video</div>
-          <div className="text-2xl font-black text-slate-900">{videoLogs.length > 0 ? `${stats.videoScore}%` : 'Fără date'}</div>
+          <div className="font-bold text-slate-500 flex items-center gap-1.5"><Video className="w-3.5 h-3.5" /> Faze & Teste Video</div>
+          <div className="text-2xl font-black text-slate-900">
+            {gradedVideoEntries.length > 0
+              ? `${stats.videoScore}%`
+              : combinedVideoEntries.length > 0
+              ? `${combinedVideoEntries.length} trimise`
+              : 'Fără date'}
+          </div>
           <div className="flex justify-between items-center">
-            <span className="text-slate-600">{videoLogs.length} faze analizate</span>
-            {onNavigate && <button type="button" onClick={() => onNavigate('video')} className="text-amber-700 font-bold hover:underline print:hidden">Adaugă →</button>}
+            <span className="text-slate-600">{combinedVideoEntries.length} faze analizate</span>
+            {onNavigate && <button type="button" onClick={() => onNavigate('video-tests')} className="text-amber-700 font-bold hover:underline print:hidden">Teste Video →</button>}
           </div>
         </div>
         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
@@ -190,7 +249,7 @@ export default function PromotionReport({
 
       {stats.videoBreakdown.length > 0 && (
         <div className="p-4 rounded-2xl border border-slate-200 space-y-2.5">
-          <div className="text-xs font-black uppercase text-slate-700">Acuratețe reală pe categorii de faze video</div>
+          <div className="text-xs font-black uppercase text-slate-700">Acuratețe reală pe categorii / legi video</div>
           {stats.videoBreakdown.map(item => (
             <div key={item.cat} className="space-y-1 text-xs">
               <div className="flex justify-between font-bold">
@@ -205,6 +264,38 @@ export default function PromotionReport({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {videoTestResponseList.length > 0 && (
+        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+          <div className="text-xs font-black uppercase text-slate-700">
+            Decizii date la Teste Video ({videoTestResponseList.length})
+          </div>
+          <div className="space-y-2 text-xs">
+            {videoTestResponseList.map((r, idx) => (
+              <div key={r.videoId || idx} className="p-3 rounded-xl bg-white border border-slate-200 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-slate-900">
+                    {r.lawNumber ? `Legea ${r.lawNumber} • ` : ''}{r.title || 'Test Video'}
+                  </span>
+                  <span
+                    className={`font-black ${
+                      r.isCorrect === true
+                        ? 'text-emerald-700'
+                        : r.isCorrect === false
+                        ? 'text-amber-700'
+                        : 'text-slate-700'
+                    }`}
+                  >
+                    {r.decision}
+                    {r.isCorrect === true ? ' (Corect)' : r.isCorrect === false ? ' (Diferă)' : ''}
+                  </span>
+                </div>
+                {r.note && <p className="text-slate-600">Argumentare: {r.note}</p>}
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
