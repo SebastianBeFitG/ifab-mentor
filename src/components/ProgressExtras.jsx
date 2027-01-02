@@ -1,17 +1,12 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 
-// Pragurile XP sunt orientative; le poți schimba aici
-const STAGES = [['Județean', 100], ['Municipal', 250], ['Regional', 500], ['L2', 850], ['L1', 1500]];
+// Categoriile de la înregistrare: [nume afișat, text căutat în categoria din profil]
+const STAGES = [['Stagiar', 'Stagiar'], ['Liga 4 / 5', 'Liga 4'], ['Liga 3', 'Liga 3'], ['Liga 2', 'Liga 2'], ['SuperLiga', 'SuperLiga'], ['Arbitru FIFA', 'FIFA']];
 const TWO_MONTHS = 60 * 24 * 60 * 60 * 1000;
 
-export default function ProgressExtras({ show, ready, history, xp, saved, onSave }) {
-  const reached = STAGES.filter(s => xp >= s[1]).length;
-  const stage = Math.max(saved, reached);
-
-  // Etapa cea mai înaltă se salvează în profil și nu mai scade niciodată
-  useEffect(() => {
-    if (ready && reached > saved) onSave(reached);
-  }, [ready, reached, saved]);
+export default function ProgressExtras({ show, history, category, isAdmin }) {
+  const own = STAGES.findIndex(st => String(category || '').includes(st[1]));
+  const stage = isAdmin ? STAGES.length : own;
 
   if (!show) return null;
 
@@ -58,7 +53,7 @@ export default function ProgressExtras({ show, ready, history, xp, saved, onSave
       <div className={card}>
         <h3 className="font-black text-slate-900 mb-4">Parcursul carierei</h3>
         <div className="flex">
-          {STAGES.map(([name, need], i) => {
+          {STAGES.map(([name], i) => {
             const done = i < stage;
             const current = i === stage;
             return (
@@ -68,7 +63,7 @@ export default function ProgressExtras({ show, ready, history, xp, saved, onSave
                   {done ? '✓' : i + 1}
                 </div>
                 <div className="text-xs font-bold mt-2">{name}</div>
-                <div className="text-[10px] text-slate-500">{done ? 'atins' : `${need} XP`}</div>
+                <div className="text-[10px] text-slate-500">{done ? 'atins' : current ? 'categoria ta' : ''}</div>
               </div>
             );
           })}
