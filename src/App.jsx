@@ -11,6 +11,8 @@ import ModuleQuiz from './components/ModuleQuiz';
 import AuthPhoto from './components/AuthPhoto';
 import ProgressExtras from './components/ProgressExtras';
 import Awards from './components/Awards';
+import ProfileEditor, { Avatar } from './components/ProfileEditor';
+import PromotionReport from './components/PromotionReport';
 
 const CUSTOM_TESTS_STORAGE_KEY = 'ifab_mentor_custom_tests_v1';
 const WEB3FORMS_ACCESS_KEY = '15fb2e80-ff00-4c5f-8b54-ff49bfaa58f7';
@@ -2614,6 +2616,19 @@ export default function App() {
   }
 
   // Salvări succesive în același moment se îmbină, ca să nu se suprascrie între ele
+  const [editProfile, setEditProfile] = useState(false);
+
+  async function saveProfile(changes) {
+    const { data, error } = await supabase.from('profiles').update(changes).eq('id', user.id).select();
+    if (error || !data?.length) {
+      alert('Profilul nu a putut fi salvat. Verifică politica UPDATE pentru tabelul profiles în Supabase.');
+      return false;
+    }
+    setProfile(prev => ({ ...prev, ...changes }));
+    setAllUsers(prev => prev.map(u => (u.id === user.id ? { ...u, ...changes } : u)));
+    return true;
+  }
+
   const notesRef = useRef(notes);
   notesRef.current = notes;
 
@@ -3406,6 +3421,10 @@ export default function App() {
         </div>
       )}
 
+      {editProfile && (
+        <ProfileEditor profile={profile} seed={user.id} onSave={saveProfile} onClose={() => setEditProfile(false)} />
+      )}
+
       <header className="bg-white border-b border-slate-200 px-3 sm:px-4 py-3 sticky top-0 z-20 max-w-full overflow-x-hidden">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3 min-w-0">
           <Logo />
@@ -3426,7 +3445,11 @@ export default function App() {
                 <Bell className="w-3.5 h-3.5 text-amber-600" /> Activează Notificări
               </button>
             )}
-            <span className="text-sm font-semibold text-slate-700 hidden sm:inline truncate max-w-[180px]">{profile?.full_name || user.email}</span>
+            <button type="button" onClick={() => setEditProfile(true)} title="Editează profilul" className="flex items-center gap-2 min-w-0">
+              <Avatar seed={user.id} name={profile?.full_name || user.email} />
+              <span className="text-sm font-semibold text-slate-700 hidden sm:inline truncate max-w-[180px]">{profile?.full_name || user.email}</span>
+              <Edit3 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            </button>
             <button onClick={() => supabase.auth.signOut()} className="p-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-600 shrink-0">
               <LogOut className="w-4 h-4" />
             </button>
@@ -4294,36 +4317,7 @@ export default function App() {
             )}
 
             {(profile?.subscription_plan === 'Premium' || isAdmin) ? (
-              <div className="bg-white p-6 rounded-2xl border border-emerald-300 space-y-3 min-w-0">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-black text-base text-slate-900">Raport de Promovare (Exclusiv Premium)</h3>
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-bold text-xs">
-                    {history.length === 0
-                      ? 'Fără teste încă'
-                      : Math.round((history.reduce((acc, h) => acc + h.score, 0) / (history.length * 20)) * 100) >= 80
-                      ? '✅ Pregătit pentru Promovare'
-                      : '⚠️ Necesită pregătire suplimentară'}
-                  </span>
-                </div>
-                <div className="grid sm:grid-cols-3 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-                    <div className="text-slate-500">Media generală la teste</div>
-                    <div className="font-black text-lg text-slate-900 mt-0.5">
-                      {history.length > 0 ? `${(history.reduce((acc, h) => acc + h.score, 0) / history.length).toFixed(1)} / 20` : '0 / 20'}
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-                    <div className="text-slate-500">Rata de promovare</div>
-                    <div className="font-black text-lg text-emerald-700 mt-0.5">
-                      {history.length > 0 ? `${Math.round((history.filter(h => h.passed).length / history.length) * 100)}%` : '0%'}
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
-                    <div className="text-slate-500">Experiență meciuri</div>
-                    <div className="font-black text-lg text-slate-900 mt-0.5">{matches.length} partide</div>
-                  </div>
-                </div>
-              </div>
+              <PromotionReport profile={{ ...profile, user_notes: notes }} history={history} />
             ) : (
               <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 min-w-0">
                 <div>
