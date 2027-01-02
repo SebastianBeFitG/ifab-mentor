@@ -10,6 +10,7 @@ import Legea1Module from './components/Legea1Module';
 import ModuleQuiz from './components/ModuleQuiz';
 import AuthPhoto from './components/AuthPhoto';
 import ProgressExtras from './components/ProgressExtras';
+import Awards from './components/Awards';
 
 const CUSTOM_TESTS_STORAGE_KEY = 'ifab_mentor_custom_tests_v1';
 const WEB3FORMS_ACCESS_KEY = '15fb2e80-ff00-4c5f-8b54-ff49bfaa58f7';
@@ -2173,8 +2174,8 @@ export default function App() {
   const chatXp = Math.min(ownChatMessagesCount * 8, 120);
 
   const totalXp = testXp + lessonsXp + modulesXp + matchesXp + chatXp + moduleBonusXp;
-  const unlockedAwards = VIRTUAL_AWARDS.filter(a => totalXp >= a.xpRequired);
-  const nextAward = VIRTUAL_AWARDS.find(a => totalXp < a.xpRequired) || null;
+  const unlockedAwards = isAdmin ? VIRTUAL_AWARDS : VIRTUAL_AWARDS.filter(a => totalXp >= a.xpRequired);
+  const nextAward = isAdmin ? null : VIRTUAL_AWARDS.find(a => totalXp < a.xpRequired) || null;
   const prevThreshold = nextAward
     ? (unlockedAwards.length > 0 ? unlockedAwards[unlockedAwards.length - 1].xpRequired : 0)
     : VIRTUAL_AWARDS[VIRTUAL_AWARDS.length - 1].xpRequired;
@@ -2499,7 +2500,7 @@ export default function App() {
     setQuizResult(res);
     setHistory(prev => [res, ...prev]);
     if (user) {
-      await supabase.from('test_results').insert({ user_id: user.id, score, total_questions: 20, passed });
+      await supabase.from('test_results').insert({ user_id: user.id, score, total_questions: 20, passed, completed_at: res.completed_at });
     }
   }, [quizList, answers, testPresets, selectedTestNumber, user]);
 
@@ -2609,6 +2610,19 @@ export default function App() {
     setCompletedIds(updated);
     if (user) {
       await supabase.from('profiles').update({ completed_lessons: updated }).eq('id', user.id);
+    }
+  }
+
+  // Salvări succesive în același moment se îmbină, ca să nu se suprascrie între ele
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
+
+  async function saveProgress(patch) {
+    const updated = { ...notesRef.current, ...patch };
+    notesRef.current = updated;
+    setNotes(updated);
+    if (user) {
+      await supabase.from('profiles').update({ user_notes: updated }).eq('id', user.id);
     }
   }
 
@@ -4132,7 +4146,10 @@ export default function App() {
         )}
 
         <ProgressExtras show={tab === 'progress'} ready={!!profile} history={history} xp={totalXp}
-          saved={Number(notes.career_stage) || 0} onSave={n => saveNote('career_stage', n)} />
+          saved={isAdmin ? 5 : Number(notes.career_stage) || 0} onSave={n => saveProgress({ career_stage: n })} />
+        <Awards show={tab === 'progress'} ready={!!profile} isAdmin={isAdmin} history={history} matches={matches}
+          messages={messages.filter(m => m.user_id === user?.id && !m.channel?.startsWith('support') && !isAdminNotificationChannel(m.channel))}
+          completed={completedIds.length} xp={totalXp} saved={notes.awards_stats} onSave={stats => saveProgress({ awards_stats: stats })} />
 
         {tab === 'progress' && (
           <div className="space-y-6 min-w-0">
@@ -4188,8 +4205,8 @@ export default function App() {
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {VIRTUAL_AWARDS.map(award => {
-                const earned = totalXp >= award.xpRequired;
-                const pct = Math.max(0, Math.min(100, Math.round((totalXp / award.xpRequired) * 100)));
+                const earned = isAdmin || totalXp >= award.xpRequired;
+                const pct = earned ? 100 : Math.max(0, Math.min(100, Math.round((totalXp / award.xpRequired) * 100)));
                 return (
                   <div
                     key={award.id}
