@@ -8,6 +8,8 @@ import { supabase, PDF_BUCKET } from './supabase';
 import { COUNTIES, COMPETITIONS, PLANS, SEED_LESSONS, SEED_QUESTIONS } from './data';
 import Legea1Module from './components/Legea1Module';
 import ModuleQuiz from './components/ModuleQuiz';
+import AuthPhoto from './components/AuthPhoto';
+import ProgressExtras from './components/ProgressExtras';
 
 const CUSTOM_TESTS_STORAGE_KEY = 'ifab_mentor_custom_tests_v1';
 const WEB3FORMS_ACCESS_KEY = '15fb2e80-ff00-4c5f-8b54-ff49bfaa58f7';
@@ -2580,8 +2582,8 @@ export default function App() {
       // ignoră
     }
 
-    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
-    await supabase.from('test_results').delete().eq('user_id', u.id).lt('completed_at', tenDaysAgo);
+    const twoMonthsAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+    await supabase.from('test_results').delete().eq('user_id', u.id).lt('completed_at', twoMonthsAgo);
 
     const { data: dbRes } = await supabase.from('test_results').select('*').eq('user_id', u.id).order('completed_at', { ascending: false });
     if (dbRes) setHistory(dbRes);
@@ -3293,6 +3295,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-100 flex flex-col overflow-x-hidden">
         <div className="flex-1 flex items-center justify-center p-4">
+          <AuthPhoto mode={authMode} />
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-8 min-w-0">
             <div className="flex justify-center mb-6"><Logo /></div>
             <div className="flex bg-slate-100 p-1 rounded-xl mb-6 text-sm font-semibold">
@@ -4128,6 +4131,9 @@ export default function App() {
           </div>
         )}
 
+        <ProgressExtras show={tab === 'progress'} ready={!!profile} history={history} xp={totalXp}
+          saved={Number(notes.career_stage) || 0} onSave={n => saveNote('career_stage', n)} />
+
         {tab === 'progress' && (
           <div className="space-y-6 min-w-0">
             <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4 min-w-0">
@@ -4316,7 +4322,7 @@ export default function App() {
 
             {history.length > 0 && (
               <div className="bg-white p-5 rounded-2xl border border-slate-200 min-w-0">
-                <h3 className="font-bold text-sm mb-3">Istoric Teste Susținute (ultimele 10 zile)</h3>
+                <h3 className="font-bold text-sm mb-3">Istoric Teste Susținute (ultimele 2 luni)</h3>
                 <div className="space-y-2 text-xs">
                   {history.map((h, i) => (
                     <div key={i} className="flex flex-wrap justify-between gap-2 p-2.5 rounded-xl bg-slate-50">
