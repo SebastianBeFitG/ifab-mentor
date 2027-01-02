@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   Video,
@@ -8,8 +8,62 @@ import {
   Edit3,
   Trash2,
   Lock,
-  CheckCircle
+  CheckCircle,
+  Upload,
+  Clock,
+  Award
 } from 'lucide-react';
+
+const FITNESS_BENCHMARKS = {
+  'SDS / Yo-Yo': {
+    label: 'Single-Double Sprint (SDS) / Yo-Yo',
+    standards: [
+      { level: 'Lot A / SuperLiga', target: 'SDS ≤ 5.65s / Yo-Yo ≥ 19.4' },
+      { level: 'Lot B / Liga 2', target: 'SDS ≤ 5.85s / Yo-Yo ≥ 18.6' },
+      { level: 'Lot C / Liga 3', target: 'SDS ≤ 6.05s / Yo-Yo ≥ 17.8' },
+      { level: 'AJF / Stagiar', target: 'SDS ≤ 6.35s / Yo-Yo ≥ 16.5' }
+    ]
+  },
+  'Sprinturi 40m': {
+    label: '6 × 40m Sprinturi cu recuperare',
+    standards: [
+      { level: 'Lot A / SuperLiga', target: 'Media ≤ 5.55s (max 5.70s)' },
+      { level: 'Lot B / Liga 2', target: 'Media ≤ 5.75s (max 5.90s)' },
+      { level: 'Lot C / Liga 3', target: 'Media ≤ 5.95s (max 6.15s)' },
+      { level: 'AJF / Stagiar', target: 'Media ≤ 6.25s (max 6.45s)' }
+    ]
+  },
+  'Anduranță / Intervale': {
+    label: 'Test Intervale (75m alergare / 25m mers)',
+    standards: [
+      { level: 'Lot A / SuperLiga', target: '40 ture (15s alergare / 18s mers)' },
+      { level: 'Lot B / Liga 2', target: '36–40 ture (ritm constant)' },
+      { level: 'Lot C / Liga 3', target: '32–36 ture (fără abandon)' },
+      { level: 'AJF / Stagiar', target: '28–32 ture (bază aerobică)' }
+    ]
+  },
+  'Mobilitate & Refacere': {
+    label: 'Mobilitate Articulară & Refacere Post-Meci',
+    standards: [
+      { level: 'Standard zilnic', target: '15–20 min mobilitate șold/gleznă/spate' },
+      { level: 'Post-meci (24–48h)', target: 'Rulaj ușor + stretching + somn ≥ 8h' },
+      { level: 'Prevenție leziuni', target: 'Exerciții excentrice ischiogambieri & abductori' }
+    ]
+  }
+};
+
+const DECISION_OPTIONS = [
+  'Jocul continuă (Fără abatere)',
+  'Avantaj acordat',
+  'Lovitură liberă directă (Fără cartonaș)',
+  'Lovitură liberă directă + Cartonaș Galben (CG)',
+  'Lovitură liberă directă + Cartonaș Roșu (CR)',
+  'Lovitură liberă indirectă',
+  'Lovitură de pedeapsă (Penalty)',
+  'Lovitură de pedeapsă + CG / CR',
+  'Ofsaid (Lovitură liberă indirectă)',
+  'Lovitură de colț / Lovitură de poartă / Margine'
+];
 
 function PremiumLockedNotice({ title = 'Funcționalitate Premium', onGoSubs }) {
   return (
@@ -38,6 +92,10 @@ function getEmbedOrVideoSource(rawUrl = '') {
   const url = String(rawUrl || '').trim();
   if (!url) return { type: 'none', src: '' };
 
+  if (url.startsWith('data:video/') || url.startsWith('blob:')) {
+    return { type: 'video', src: url };
+  }
+
   const ytMatch = url.match(
     /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i
   );
@@ -53,10 +111,24 @@ function getEmbedOrVideoSource(rawUrl = '') {
   return { type: 'video', src: url };
 }
 
+function readVideoFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Nu s-a putut citi fișierul video.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function FitnessTracker({ logs = [], onSave }) {
   const [testType, setTestType] = useState('SDS / Yo-Yo');
+  const [lotLevel, setLotLevel] = useState('Lot C / Liga 3');
   const [resultValue, setResultValue] = useState('');
+  const [metricDetail, setMetricDetail] = useState('');
+  const [status, setStatus] = useState('Promovat');
   const [notesText, setNotesText] = useState('');
+
+  const activeBenchmark = FITNESS_BENCHMARKS[testType] || FITNESS_BENCHMARKS['SDS / Yo-Yo'];
 
   function handleAdd(e) {
     e.preventDefault();
@@ -64,12 +136,16 @@ export function FitnessTracker({ logs = [], onSave }) {
     const entry = {
       id: `fit-${Date.now()}`,
       testType,
+      lotLevel,
       resultValue: resultValue.trim(),
+      metricDetail: metricDetail.trim(),
+      status,
       notes: notesText.trim(),
       date: new Date().toISOString().slice(0, 10)
     };
     onSave?.([entry, ...logs]);
     setResultValue('');
+    setMetricDetail('');
     setNotesText('');
   }
 
@@ -81,42 +157,104 @@ export function FitnessTracker({ logs = [], onSave }) {
     <div className="space-y-6 min-w-0">
       <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-1">
         <h2 className="font-black text-xl text-slate-900 flex items-center gap-2">
-          <Activity className="w-5 h-5 text-[#F5B800]" /> Pregătire Fizică & Teste Fizice
+          <Activity className="w-5 h-5 text-[#F5B800]" /> Pregătire Fizică & Bareme
         </h2>
         <p className="text-xs text-slate-600">
-          Notează rezultatele testelor fizice, alergărilor de viteză și sesiunilor de refacere.
+          Selectează testul pentru a vedea baremele pe loturi și înregistrează rezultatele detaliate.
         </p>
       </div>
 
-      <form onSubmit={handleAdd} className="bg-white p-5 rounded-2xl border border-slate-200 grid sm:grid-cols-4 gap-3">
-        <select
-          value={testType}
-          onChange={e => setTestType(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
-        >
-          <option value="SDS / Yo-Yo">SDS / Yo-Yo</option>
-          <option value="Sprinturi 40m">Sprinturi 40m</option>
-          <option value="Anduranță / Intervale">Anduranță / Intervale</option>
-          <option value="Mobilitate & Refacere">Mobilitate & Refacere</option>
-        </select>
-        <input
-          required
-          placeholder="Rezultat (ex. Nivel 19.2 / 5.75s)"
-          value={resultValue}
-          onChange={e => setResultValue(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
-        />
-        <input
-          placeholder="Observații (opțional)..."
-          value={notesText}
-          onChange={e => setNotesText(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
-        />
+      <div className="bg-amber-50/70 p-5 rounded-2xl border-2 border-[#F5B800] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-black uppercase text-amber-900">
+            Bareme Orientative • {activeBenchmark.label}
+          </span>
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-amber-300 text-slate-800">
+            Test selectat: {testType}
+          </span>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {activeBenchmark.standards.map(st => (
+            <div key={st.level} className="bg-white p-3 rounded-xl border border-amber-200 space-y-1">
+              <div className="text-[11px] font-black text-slate-900">{st.level}</div>
+              <div className="text-xs font-semibold text-emerald-700">{st.target}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <form onSubmit={handleAdd} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+        <div className="text-xs font-black uppercase text-slate-700">Adaugă Înregistrare Fizică Detaliată</div>
+        <div className="grid sm:grid-cols-4 gap-3">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Tip Test</label>
+            <select
+              value={testType}
+              onChange={e => setTestType(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+            >
+              {Object.keys(FITNESS_BENCHMARKS).map(k => (
+                <option key={k} value={k}>{k}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Lot / Nivel Țintă</label>
+            <select
+              value={lotLevel}
+              onChange={e => setLotLevel(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+            >
+              <option value="Lot A / SuperLiga">Lot A / SuperLiga</option>
+              <option value="Lot B / Liga 2">Lot B / Liga 2</option>
+              <option value="Lot C / Liga 3">Lot C / Liga 3</option>
+              <option value="AJF / Stagiar">AJF / Stagiar</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Rezultat / Scor</label>
+            <input
+              required
+              placeholder="ex. 5.82s / Nivel 18.8"
+              value={resultValue}
+              onChange={e => setResultValue(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Statut Test</label>
+            <select
+              value={status}
+              onChange={e => setStatus(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-bold"
+            >
+              <option value="Promovat">Promovat</option>
+              <option value="În progres">În progres</option>
+              <option value="Nepromovat">Nepromovat</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-3">
+          <input
+            placeholder="Detaliu suplimentar (ex. FC max 188 bpm, recuperare bună)"
+            value={metricDetail}
+            onChange={e => setMetricDetail(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+          <input
+            placeholder="Observații antrenament / condiții meteo..."
+            value={notesText}
+            onChange={e => setNotesText(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+        </div>
+
         <button
           type="submit"
-          className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5"
+          className="px-4 py-2.5 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5"
         >
-          <Plus className="w-4 h-4" /> Adaugă Rezultat
+          <Plus className="w-4 h-4" /> Salvează Înregistrarea Fizică
         </button>
       </form>
 
@@ -131,12 +269,32 @@ export function FitnessTracker({ logs = [], onSave }) {
               key={item.id || idx}
               className="bg-white p-4 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 text-xs"
             >
-              <div className="space-y-0.5 min-w-0">
-                <div className="font-black text-slate-900">
-                  {item.testType || 'Test Fizic'} • <span className="text-emerald-700">{item.resultValue || item.text}</span>
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-black text-slate-900">
+                    {item.testType || 'Test Fizic'} • <span className="text-emerald-700">{item.resultValue || item.text}</span>
+                  </span>
+                  {item.lotLevel && (
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">
+                      {item.lotLevel}
+                    </span>
+                  )}
+                  {item.status && (
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
+                      item.status === 'Promovat'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : item.status === 'Nepromovat'
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-amber-100 text-amber-900'
+                    }`}>
+                      {item.status}
+                    </span>
+                  )}
                 </div>
                 <div className="text-slate-500">
-                  {item.date || ''} {item.notes ? `• ${item.notes}` : ''}
+                  {item.date || ''}
+                  {item.metricDetail ? ` • ${item.metricDetail}` : ''}
+                  {item.notes ? ` • ${item.notes}` : ''}
                 </div>
               </div>
               {item.id && (
@@ -160,10 +318,45 @@ export function FitnessTracker({ logs = [], onSave }) {
 export function VideoClipsTracker({ logs = [], onSave, isPremium = false, onGoSubs }) {
   const [title, setTitle] = useState('');
   const [law, setLaw] = useState('12');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [uploadedFileName, setUploadedFileName] = useState('');
+  const [decision, setDecision] = useState(DECISION_OPTIONS[2]);
+  const [decisionTimeSec, setDecisionTimeSec] = useState('2.4');
+  const [isCorrect, setIsCorrect] = useState('corecta');
   const [notesText, setNotesText] = useState('');
+  const [uploadError, setUploadError] = useState('');
 
   if (!isPremium) {
     return <PremiumLockedNotice title="Faze Video — Exclusiv Abonament Premium" onGoSubs={onGoSubs} />;
+  }
+
+  const stats = useMemo(() => {
+    const evaluated = logs.filter(l => l.isCorrect === 'corecta' || l.isCorrect === 'gresita' || typeof l.isCorrect === 'boolean');
+    const correctCount = logs.filter(l => l.isCorrect === 'corecta' || l.isCorrect === true).length;
+    const accuracyPct = evaluated.length > 0 ? Math.round((correctCount / evaluated.length) * 100) : 0;
+    const times = logs.map(l => Number(l.decisionTimeSec)).filter(n => !Number.isNaN(n) && n > 0);
+    const avgSec = times.length > 0 ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : '0.0';
+    return { total: logs.length, correctCount, accuracyPct, avgSec };
+  }, [logs]);
+
+  async function handleFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError('');
+    if (file.size > 25 * 1024 * 1024) {
+      setUploadError('Fișierul este prea mare pentru salvare locală (max. 25 MB). Folosește un clip mai scurt sau un link.');
+      return;
+    }
+    try {
+      const dataUrl = await readVideoFileAsDataUrl(file);
+      setVideoUrl(dataUrl);
+      setUploadedFileName(file.name);
+      if (!title.trim()) {
+        setTitle(file.name.replace(/\.[^/.]+$/, ''));
+      }
+    } catch (err) {
+      setUploadError(err.message || 'Eroare la încărcarea fișierului.');
+    }
   }
 
   function handleAdd(e) {
@@ -173,67 +366,194 @@ export function VideoClipsTracker({ logs = [], onSave, isPremium = false, onGoSu
       id: `clip-${Date.now()}`,
       title: title.trim(),
       law: Number(law) || 12,
+      videoUrl: videoUrl.trim(),
+      fileName: uploadedFileName || '',
+      decision,
+      decisionTimeSec: Number(decisionTimeSec) || 0,
+      isCorrect,
       notes: notesText.trim(),
       date: new Date().toISOString().slice(0, 10)
     };
     onSave?.([clip, ...logs]);
     setTitle('');
+    setVideoUrl('');
+    setUploadedFileName('');
     setNotesText('');
+  }
+
+  function handleDelete(id) {
+    onSave?.(logs.filter(item => item.id !== id));
   }
 
   return (
     <div className="space-y-6 min-w-0">
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-1">
-        <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-[11px] font-black">
-          Exclusiv Premium
-        </span>
-        <h2 className="font-black text-xl text-slate-900 flex items-center gap-2">
-          <Video className="w-5 h-5 text-[#F5B800]" /> Analiză Faze Video
-        </h2>
-        <p className="text-xs text-slate-600">
-          Salvează fazele analizate din meciuri și observațiile tale regulamentare.
-        </p>
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-[11px] font-black">
+            Exclusiv Premium • Intrare în Raport de Promovare
+          </span>
+          <h2 className="font-black text-xl text-slate-900 flex items-center gap-2">
+            <Video className="w-5 h-5 text-[#F5B800]" /> Faze Video Personale
+          </h2>
+          <p className="text-xs text-slate-600">
+            Încarcă din telefon sau adaugă un link, notează decizia, timpul de reacție, dacă a fost corectă sau greșită și observațiile.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <span className="px-3 py-1.5 rounded-xl bg-slate-900 text-[#F5B800] text-xs font-black flex items-center gap-1">
+            <Award className="w-3.5 h-3.5" /> Acuratețe: {stats.accuracyPct}% ({stats.correctCount}/{stats.total})
+          </span>
+          <span className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-slate-900 text-xs font-bold flex items-center gap-1">
+            <Clock className="w-3.5 h-3.5 text-amber-700" /> Timp mediu: {stats.avgSec}s
+          </span>
+        </div>
       </div>
 
-      <form onSubmit={handleAdd} className="bg-white p-5 rounded-2xl border border-slate-200 grid sm:grid-cols-4 gap-3">
+      <form onSubmit={handleAdd} className="bg-white p-5 rounded-2xl border-2 border-[#F5B800] space-y-3">
+        <div className="text-xs font-black uppercase text-slate-800">Adaugă Fazǎ Video Nouă</div>
+
+        <div className="grid sm:grid-cols-4 gap-3">
+          <input
+            required
+            placeholder="Titlu fază (ex. Henț careu min. 64)"
+            value={title}
+            onChange={e => setTitle(e.target.value)}
+            className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+          <input
+            type="number"
+            min={1}
+            max={17}
+            value={law}
+            onChange={e => setLaw(e.target.value)}
+            placeholder="Legea (1-17)"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+          <label className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-slate-900 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer">
+            <Upload className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+            <span className="truncate">{uploadedFileName || 'Din Telefon / Fișier'}</span>
+            <input type="file" accept="video/*" onChange={handleFileChange} className="hidden" />
+          </label>
+        </div>
+
         <input
-          required
-          placeholder="Titlu fază (ex. Henț în suprafața de pedeapsă)"
-          value={title}
-          onChange={e => setTitle(e.target.value)}
-          className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          placeholder="Sau lipește un link video (YouTube, Vimeo, .mp4)..."
+          value={videoUrl.startsWith('data:') ? '' : videoUrl}
+          onChange={e => {
+            setVideoUrl(e.target.value);
+            setUploadedFileName('');
+          }}
+          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
         />
+        {uploadError && <p className="text-xs font-bold text-red-600">{uploadError}</p>}
+
+        <div className="grid sm:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Decizia luată</label>
+            <select
+              value={decision}
+              onChange={e => setDecision(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
+            >
+              {DECISION_OPTIONS.map(opt => (
+                <option key={opt} value={opt}>{opt}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Timp decizie (secunde)</label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              value={decisionTimeSec}
+              onChange={e => setDecisionTimeSec(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Evaluare decizie</label>
+            <select
+              value={isCorrect}
+              onChange={e => setIsCorrect(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-bold"
+            >
+              <option value="corecta">Corectă</option>
+              <option value="gresita">Greșită</option>
+            </select>
+          </div>
+        </div>
+
         <input
-          type="number"
-          min={1}
-          max={17}
-          value={law}
-          onChange={e => setLaw(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
-        />
-        <button
-          type="submit"
-          className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5"
-        >
-          <Plus className="w-4 h-4" /> Salvează Faza
-        </button>
-        <input
-          placeholder="Observații / decizie..."
+          placeholder="Observații / argumentare..."
           value={notesText}
           onChange={e => setNotesText(e.target.value)}
-          className="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
         />
+
+        <button
+          type="submit"
+          className="px-4 py-2.5 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center gap-1.5"
+        >
+          <Plus className="w-4 h-4" /> Salvează Faza & Trimite în Raport
+        </button>
       </form>
 
-      <div className="space-y-2.5">
-        {logs.map((item, idx) => (
-          <div key={item.id || idx} className="bg-white p-4 rounded-2xl border border-slate-200 text-xs space-y-1">
-            <div className="font-black text-slate-900">
-              Legea {item.law || 12} • {item.title}
+      <div className="grid md:grid-cols-2 gap-4">
+        {logs.map((item, idx) => {
+          const media = getEmbedOrVideoSource(item.videoUrl);
+          const ok = item.isCorrect === 'corecta' || item.isCorrect === true;
+          return (
+            <div key={item.id || idx} className="bg-white rounded-2xl border border-slate-200 overflow-hidden space-y-3 min-w-0">
+              {media.type !== 'none' && (
+                <div className="aspect-video w-full bg-slate-950">
+                  {media.type === 'iframe' ? (
+                    <iframe
+                      src={media.src}
+                      title={item.title}
+                      className="w-full h-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  ) : (
+                    <video src={media.src} controls className="w-full h-full object-contain bg-black" />
+                  )}
+                </div>
+              )}
+              <div className="p-4 space-y-2 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-black uppercase text-amber-700">Legea {item.law || 12}</span>
+                    <h3 className="font-black text-sm text-slate-900">{item.title}</h3>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black ${
+                      ok ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'
+                    }`}>
+                      {ok ? 'Corectă' : 'Greșită'}
+                    </span>
+                    {item.id && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item.id)}
+                        className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
+                        title="Șterge"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="font-semibold text-slate-800">Decizie: {item.decision}</div>
+                <div className="text-slate-500">
+                  Timp decizie: <strong>{item.decisionTimeSec || 0}s</strong> • {item.date || ''}
+                </div>
+                {item.notes && <p className="text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100">{item.notes}</p>}
+              </div>
             </div>
-            {item.notes && <p className="text-slate-600">{item.notes}</p>}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -251,37 +571,49 @@ export function VideoTestsSection({
   const [title, setTitle] = useState('');
   const [lawNumber, setLawNumber] = useState('12');
   const [videoUrl, setVideoUrl] = useState('');
+  const [uploadedFileName, setUploadedFileName] = useState('');
   const [description, setDescription] = useState('');
-  const [expectedDecision, setExpectedDecision] = useState('Lovitură liberă directă (Fără cartonaș)');
+  const [expectedDecision, setExpectedDecision] = useState(DECISION_OPTIONS[2]);
   const [explanation, setExplanation] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [draftAnswers, setDraftAnswers] = useState({});
+  const [adminUploadMsg, setAdminUploadMsg] = useState('');
 
   if (!isPremium && !isAdmin) {
     return <PremiumLockedNotice title="Teste Video — Exclusiv Abonament Premium" onGoSubs={onGoSubs} />;
   }
-
-  const decisionOptions = [
-    'Jocul continuă (Fără abatere)',
-    'Avantaj acordat',
-    'Lovitură liberă directă (Fără cartonaș)',
-    'Lovitură liberă directă + Cartonaș Galben (CG)',
-    'Lovitură liberă directă + Cartonaș Roșu (CR)',
-    'Lovitură liberă indirectă',
-    'Lovitură de pedeapsă (Penalty)',
-    'Lovitură de pedeapsă + CG / CR',
-    'Ofsaid (Lovitură liberă indirectă)',
-    'Lovitură de colț / Lovitură de poartă / Margine'
-  ];
 
   function resetForm() {
     setEditingId(null);
     setTitle('');
     setLawNumber('12');
     setVideoUrl('');
+    setUploadedFileName('');
     setDescription('');
-    setExpectedDecision('Lovitură liberă directă (Fără cartonaș)');
+    setExpectedDecision(DECISION_OPTIONS[2]);
     setExplanation('');
+    setAdminUploadMsg('');
+  }
+
+  async function handleAdminDeviceFile(e) {
+    const file = e.target.files?.[0];
+    if (!file || !isAdmin) return;
+    setAdminUploadMsg('');
+    if (file.size > 25 * 1024 * 1024) {
+      setAdminUploadMsg('Fișierul depășește 25 MB. Alege un fișier mai mic sau introdu un link video.');
+      return;
+    }
+    try {
+      const dataUrl = await readVideoFileAsDataUrl(file);
+      setVideoUrl(dataUrl);
+      setUploadedFileName(file.name);
+      if (!title.trim()) {
+        setTitle(file.name.replace(/\.[^/.]+$/, ''));
+      }
+      setAdminUploadMsg(`Fișier încărcat din dispozitiv: ${file.name}`);
+    } catch (err) {
+      setAdminUploadMsg(err.message || 'Eroare la încărcarea fișierului.');
+    }
   }
 
   function handleSubmit(e) {
@@ -293,6 +625,7 @@ export function VideoTestsSection({
       title: title.trim(),
       lawNumber: Number(lawNumber) || 12,
       videoUrl: videoUrl.trim(),
+      fileName: uploadedFileName || '',
       description: description.trim(),
       expectedDecision: expectedDecision.trim(),
       explanation: explanation.trim()
@@ -315,12 +648,14 @@ export function VideoTestsSection({
   }
 
   function handleEdit(item) {
+    if (!isAdmin) return;
     setEditingId(item.id);
     setTitle(item.title || '');
     setLawNumber(String(item.lawNumber || 12));
     setVideoUrl(item.videoUrl || '');
+    setUploadedFileName(item.fileName || '');
     setDescription(item.description || '');
-    setExpectedDecision(item.expectedDecision || 'Lovitură liberă directă (Fără cartonaș)');
+    setExpectedDecision(item.expectedDecision || DECISION_OPTIONS[2]);
     setExplanation(item.explanation || '');
   }
 
@@ -336,7 +671,7 @@ export function VideoTestsSection({
     const chosenDecision =
       draftAnswers[item.id]?.decision ??
       existing.decision ??
-      decisionOptions[2];
+      DECISION_OPTIONS[2];
     const chosenNote =
       draftAnswers[item.id]?.note !== undefined
         ? draftAnswers[item.id].note
@@ -372,13 +707,15 @@ export function VideoTestsSection({
       <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 text-[11px] font-black">
-            Exclusiv Premium
+            Exclusiv Premium • Raport de Promovare
           </span>
           <h2 className="font-black text-xl text-slate-900 flex items-center gap-2">
             <PlaySquare className="w-5 h-5 text-[#F5B800]" /> Teste Video
           </h2>
           <p className="text-xs text-slate-600">
-            Vizionează fazele direct în pagină, trimite decizia ta regulamentară — rezultatele intră automat în Raportul de Promovare.
+            {isAdmin
+              ? 'Ca administrator, poți încărca fișiere video din dispozitiv sau linkuri, edita și șterge testele video.'
+              : 'Vizionează testele video și trimite decizia ta — răspunsurile se salvează automat în Raportul de Promovare.'}
           </p>
         </div>
         {videos.length > 0 && (
@@ -412,12 +749,25 @@ export function VideoTestsSection({
             />
             <input
               required
-              placeholder="Link video (YouTube, Vimeo sau .mp4)"
-              value={videoUrl}
-              onChange={e => setVideoUrl(e.target.value)}
-              className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              placeholder="Link video sau fișier încărcat..."
+              value={videoUrl.startsWith('data:') ? `[Fișier încărcat: ${uploadedFileName || 'video'}]` : videoUrl}
+              onChange={e => {
+                setVideoUrl(e.target.value);
+                setUploadedFileName('');
+              }}
+              className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-sm"
             />
+            <label className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer">
+              <Upload className="w-3.5 h-3.5 text-[#F5B800] shrink-0" />
+              <span className="truncate">Încarcă Fișier</span>
+              <input type="file" accept="video/*" onChange={handleAdminDeviceFile} className="hidden" />
+            </label>
           </div>
+
+          {adminUploadMsg && (
+            <div className="text-xs font-bold text-emerald-700">{adminUploadMsg}</div>
+          )}
+
           <input
             placeholder="Întrebare / Indicație pentru arbitru..."
             value={description}
@@ -430,7 +780,7 @@ export function VideoTestsSection({
               onChange={e => setExpectedDecision(e.target.value)}
               className="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold"
             >
-              {decisionOptions.map(opt => (
+              {DECISION_OPTIONS.map(opt => (
                 <option key={opt} value={opt}>Decizie așteptată: {opt}</option>
               ))}
             </select>
@@ -466,7 +816,7 @@ export function VideoTestsSection({
             const currentDecision =
               draftAnswers[item.id]?.decision ??
               savedResp?.decision ??
-              decisionOptions[2];
+              DECISION_OPTIONS[2];
             const currentNote =
               draftAnswers[item.id]?.note !== undefined
                 ? draftAnswers[item.id].note
@@ -554,7 +904,7 @@ export function VideoTestsSection({
                     }
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900"
                   >
-                    {decisionOptions.map(opt => (
+                    {DECISION_OPTIONS.map(opt => (
                       <option key={opt} value={opt}>{opt}</option>
                     ))}
                   </select>
