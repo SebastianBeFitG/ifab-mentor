@@ -1014,23 +1014,66 @@ export function VideoTestsSection({
 
 export function EvaluationsTracker({ logs = [], matches = [], onSave }) {
   const [observerName, setObserverName] = useState('');
+  const [matchName, setMatchName] = useState('');
   const [grade, setGrade] = useState('');
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [feedback, setFeedback] = useState('');
+  const [editingId, setEditingId] = useState(null);
 
-  function handleAdd(e) {
-    e.preventDefault();
-    if (!grade.trim() && !feedback.trim()) return;
-    const item = {
-      id: `eval-${Date.now()}`,
-      observerName: observerName.trim() || 'Observator',
-      grade: grade.trim(),
-      feedback: feedback.trim(),
-      date: new Date().toISOString().slice(0, 10)
-    };
-    onSave?.([item, ...logs]);
+  function resetForm() {
+    setEditingId(null);
     setObserverName('');
+    setMatchName('');
     setGrade('');
+    setDate(new Date().toISOString().slice(0, 10));
     setFeedback('');
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    if (!observerName.trim() && !matchName.trim() && !grade.trim() && !feedback.trim()) {
+      return;
+    }
+
+    const payload = {
+      observerName: observerName.trim() || 'Observator',
+      matchName: matchName.trim(),
+      grade: grade.trim(),
+      date: date || new Date().toISOString().slice(0, 10),
+      feedback: feedback.trim()
+    };
+
+    if (editingId) {
+      const updated = logs.map(item =>
+        item.id === editingId ? { ...item, ...payload } : item
+      );
+      onSave?.(updated);
+      resetForm();
+      return;
+    }
+
+    const newItem = {
+      id: `eval-${Date.now()}`,
+      ...payload
+    };
+    onSave?.([newItem, ...logs]);
+    resetForm();
+  }
+
+  function handleEdit(item) {
+    setEditingId(item.id);
+    setObserverName(item.observerName || '');
+    setMatchName(item.matchName || '');
+    setGrade(item.grade || '');
+    setDate(item.date || new Date().toISOString().slice(0, 10));
+    setFeedback(item.feedback || '');
+  }
+
+  function handleDelete(id) {
+    onSave?.(logs.filter(item => item.id !== id));
+    if (editingId === id) {
+      resetForm();
+    }
   }
 
   return (
@@ -1041,47 +1084,138 @@ export function EvaluationsTracker({ logs = [], matches = [], onSave }) {
             <ClipboardCheck className="w-5 h-5 text-[#F5B800]" /> Evaluări & Rapoarte Observatori
           </h2>
           <p className="text-xs text-slate-600">
-            Gestionează notele de arbitraj și feedback-ul de la meciurile tale ({matches.length} meciuri înregistrate).
+            Adaugă, editează sau șterge liber numele observatorului, meciul, nota și observațiile ({matches.length} meciuri înregistrate).
           </p>
         </div>
       </div>
 
-      <form onSubmit={handleAdd} className="bg-white p-5 rounded-2xl border border-slate-200 grid sm:grid-cols-4 gap-3">
-        <input
-          placeholder="Observator / Meci"
-          value={observerName}
-          onChange={e => setObserverName(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
-        />
-        <input
-          placeholder="Notă / Calificativ (ex. 8.4)"
-          value={grade}
-          onChange={e => setGrade(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
-        />
+      <form onSubmit={handleSubmit} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+        <div className="text-xs font-black uppercase text-slate-700">
+          {editingId ? 'Editează Evaluarea' : 'Adaugă Evaluare Nouă'}
+        </div>
+
+        <div className="grid sm:grid-cols-4 gap-3">
+          <input
+            placeholder="Nume observator"
+            value={observerName}
+            onChange={e => setObserverName(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+          <input
+            placeholder="Meci (ex. FC A - FC B)"
+            value={matchName}
+            onChange={e => setMatchName(e.target.value)}
+            list="evaluations-matches-list"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+          <input
+            placeholder="Notă / Calificativ (ex. 8.4)"
+            value={grade}
+            onChange={e => setGrade(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+          <input
+            type="date"
+            value={date}
+            onChange={e => setDate(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          />
+        </div>
+
+        {matches.length > 0 && (
+          <datalist id="evaluations-matches-list">
+            {matches.map((m, i) => {
+              const label = m.title || m.matchName || [m.homeTeam, m.awayTeam].filter(Boolean).join(' - ');
+              return label ? <option key={m.id || i} value={label} /> : null;
+            })}
+          </datalist>
+        )}
+
         <input
           placeholder="Feedback / Aspecte de îmbunătățit..."
           value={feedback}
           onChange={e => setFeedback(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
         />
-        <button
-          type="submit"
-          className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5"
-        >
-          <CheckCircle className="w-4 h-4" /> Salvează Evaluarea
-        </button>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-xl bg-[#F5B800] hover:bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5"
+          >
+            {editingId ? <Edit3 className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
+            {editingId ? 'Salvează Modificările' : 'Salvează Evaluarea'}
+          </button>
+
+          {editingId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs"
+            >
+              Anulează
+            </button>
+          )}
+        </div>
       </form>
 
       <div className="space-y-2.5">
-        {logs.map((item, idx) => (
-          <div key={item.id || idx} className="bg-white p-4 rounded-2xl border border-slate-200 text-xs space-y-1">
-            <div className="font-black text-slate-900">
-              {item.observerName || 'Evaluare'} {item.grade ? `• Notă: ${item.grade}` : ''}
-            </div>
-            {item.feedback && <p className="text-slate-600">{item.feedback}</p>}
+        {logs.length === 0 ? (
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">
+            Nu există încă evaluări salvate.
           </div>
-        ))}
+        ) : (
+          logs.map((item, idx) => {
+            const itemId = item.id || `eval-idx-${idx}`;
+            return (
+              <div
+                key={itemId}
+                className="bg-white p-4 rounded-2xl border border-slate-200 flex items-start justify-between gap-3 text-xs"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 font-black text-slate-900">
+                    <span>{item.observerName || 'Evaluare'}</span>
+                    {item.matchName && (
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">
+                        {item.matchName}
+                      </span>
+                    )}
+                    {item.grade && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 text-[11px] font-black">
+                        Notă: {item.grade}
+                      </span>
+                    )}
+                    {item.date && (
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        {item.date}
+                      </span>
+                    )}
+                  </div>
+                  {item.feedback && <p className="text-slate-600">{item.feedback}</p>}
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleEdit({ ...item, id: itemId })}
+                    title="Editează"
+                    className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(itemId)}
+                    title="Șterge"
+                    className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );
