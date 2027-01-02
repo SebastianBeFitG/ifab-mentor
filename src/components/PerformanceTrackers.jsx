@@ -919,13 +919,13 @@ export function VideoTestsSection({
                         savedResp.isCorrect === true
                           ? 'bg-emerald-100 text-emerald-800'
                           : savedResp.isCorrect === false
-                          ? 'bg-amber-100 text-amber-900'
+                          ? 'bg-red-100 text-red-800'
                           : 'bg-blue-100 text-blue-800'
                       }`}>
                         {savedResp.isCorrect === true
-                          ? 'În raport • Corect'
+                          ? 'CORECT • În raport'
                           : savedResp.isCorrect === false
-                          ? 'În raport • Diferă de barem'
+                          ? 'GREȘIT • În raport'
                           : 'Salvat în raport'}
                       </span>
                     )}
@@ -965,13 +965,40 @@ export function VideoTestsSection({
                     {savedResp ? 'Actualizează Decizia în Raport' : 'Trimite Decizia în Raport'}
                   </button>
 
-                  {savedResp && (savedResp.expectedDecision || savedResp.explanation) && (
-                    <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-[11px] text-slate-700 space-y-1">
+                  {savedResp && (
+                    <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-black">Rezultatul tău:</span>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-black ${
+                            savedResp.isCorrect === true
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : savedResp.isCorrect === false
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {savedResp.isCorrect === true
+                            ? 'CORECT'
+                            : savedResp.isCorrect === false
+                            ? 'GREȘIT'
+                            : 'ÎNREGISTRAT'}
+                        </span>
+                      </div>
+                      {savedResp.note && (
+                        <div className="text-slate-600">
+                          <strong>Argumentele tale:</strong> {savedResp.note}
+                        </div>
+                      )}
                       {savedResp.expectedDecision && (
-                        <div><strong>Decizie de referință:</strong> {savedResp.expectedDecision}</div>
+                        <div>
+                          <strong>Răspunsul oficial / Decizia așteptată:</strong> {savedResp.expectedDecision}
+                        </div>
                       )}
                       {savedResp.explanation && (
-                        <div><strong>Explicație:</strong> {savedResp.explanation}</div>
+                        <div className="text-slate-600">
+                          <strong>Explicație regulamentară:</strong> {savedResp.explanation}
+                        </div>
                       )}
                     </div>
                   )}
@@ -1058,4 +1085,37 @@ export function EvaluationsTracker({ logs = [], matches = [], onSave }) {
       </div>
     </div>
   );
+}
+
+export function computeVideoTestsReportMetrics(responsesObj = {}) {
+  const entries = Object.values(responsesObj || {}).filter(r => r && r.decision);
+  const graded = entries.filter(r => typeof r.isCorrect === 'boolean');
+  const totalGraded = graded.length;
+  const correctCount = graded.filter(r => r.isCorrect === true).length;
+
+  const accuracyPct = totalGraded > 0 ? Math.round((correctCount / totalGraded) * 100) : 0;
+  const gradeOutOf10 = totalGraded > 0 ? Number(((correctCount / totalGraded) * 10).toFixed(2)) : 0;
+
+  return {
+    totalAnswered: entries.length,
+    totalGraded,
+    correctCount,
+    wrongCount: totalGraded - correctCount,
+    accuracyPct,
+    gradeOutOf10
+  };
+}
+
+export function computeCombinedPromotionAverage({
+  videoTestsAccuracyPct = 0,
+  hasVideoTests = false,
+  otherScoresOn10 = []
+}) {
+  const scores = [...otherScoresOn10.filter(n => typeof n === 'number' && !Number.isNaN(n))];
+  if (hasVideoTests) {
+    scores.push(Number(((videoTestsAccuracyPct / 100) * 10).toFixed(2)));
+  }
+  if (scores.length === 0) return 0;
+  const sum = scores.reduce((acc, val) => acc + val, 0);
+  return Number((sum / scores.length).toFixed(2));
 }
