@@ -1,14 +1,27 @@
 import React, { useMemo } from 'react';
 import { Award, Printer, Activity, Video, ClipboardCheck, BookOpen } from 'lucide-react';
 
+export const VIDEO_TEST_POINTS_PER_CORRECT = 0.5;
+export const PASSING_GRADE_THRESHOLD = 7;
+
+export function computeVideoTestGrade(correctCount = 0) {
+  const safeCorrect = Math.max(0, Number(correctCount) || 0);
+  return Number(Math.min(10, safeCorrect * VIDEO_TEST_POINTS_PER_CORRECT).toFixed(2));
+}
+
 export function computeCombinedPromotionAverage({
   videoTestsAccuracyPct = 0,
+  videoTestGrade = null,
   hasVideoTests = false,
   otherScoresOn10 = []
 }) {
   const scores = [...otherScoresOn10.filter(n => typeof n === 'number' && !Number.isNaN(n))];
   if (hasVideoTests) {
-    scores.push(Number(((videoTestsAccuracyPct / 100) * 10).toFixed(2)));
+    const resolvedVideoGrade =
+      typeof videoTestGrade === 'number' && !Number.isNaN(videoTestGrade)
+        ? videoTestGrade
+        : Number(((videoTestsAccuracyPct / 100) * 10).toFixed(2));
+    scores.push(Number(resolvedVideoGrade.toFixed(2)));
   }
   if (scores.length === 0) return 0;
   const sum = scores.reduce((acc, val) => acc + val, 0);
@@ -36,6 +49,14 @@ export default function PromotionReport({
     r => r && typeof r.isCorrect === 'boolean'
   );
 
+  const videoTestCorrectCount = useMemo(() => {
+    return videoTestResponseList.filter(r => r.isCorrect === true).length;
+  }, [videoTestResponseList]);
+
+  const videoTestGrade = useMemo(() => {
+    return computeVideoTestGrade(videoTestCorrectCount);
+  }, [videoTestCorrectCount]);
+
   // Răspunsurile la Teste Video contribuie doar la scor/procent/medie, fără să fie listate ca „înregistrate”
   const combinedVideoEntries = useMemo(() => {
     const fromManual = videoLogs
@@ -61,17 +82,24 @@ export default function PromotionReport({
       : 0;
 
     const fitnessScore = fitnessLogs.length > 0
-      ? Math.round((fitnessLogs.filter(f => f.passed).length / fitnessLogs.length) * 100)
+      ? Math.round((fitnessLogs.filter(f => f.passed || f.status === 'Promovat').length / fitnessLogs.length) * 100)
       : 0;
 
-    const videoScore = combinedVideoEntries.length > 0
-      ? Math.round((combinedVideoEntries.filter(v => v.isCorrect).length / combinedVideoEntries.length) * 100)
+    const hasAnyVideoData = combinedVideoEntries.length > 0 || videoTestResponseList.length > 0;
+    const videoScore = hasAnyVideoData
+      ? Math.min(100, Math.round((videoTestGrade / 10) * 100))
       : 0;
 
-    const evalAvg = evalLogs.length > 0
-      ? evalLogs.reduce((sum, e) => sum + (Number(e.grade) || 0), 0) / evalLogs.length
+    const numericGrades = evalLogs
+      .map(e => Number(String(e.grade ?? '').replace(',', '.')))
+      .filter(n => !Number.isNaN(n) && n > 0);
+
+    const evalAvg = numericGrades.length > 0
+      ? numericGrades.reduce((sum, g) => sum + g, 0) / numericGrades.length
       : 0;
-    const evalScore = evalLogs.length > 0 ? Math.min(100, Math.round((evalAvg / 9) * 100)) : 0;
+    const evalScore = numericGrades.length > 0
+      ? Math.min(100, Math.round((evalAvg / 10) * 100))
+      : 0;
 
     const activityScore = Math.min(
       100,
@@ -81,8 +109,8 @@ export default function PromotionReport({
     const activePillars = [
       { key: 'rules', label: 'Regulament', value: rulesScore, hasData: history.length > 0 },
       { key: 'fitness', label: 'Fizic', value: fitnessScore, hasData: fitnessLogs.length > 0 },
-      { key: 'video', label: 'Video', value: videoScore, hasData: combinedVideoEntries.length > 0 },
-      { key: 'eval', label: 'Evaluări', value: evalScore, hasData: evalLogs.length > 0 },
+      { key: 'video', label: 'Video', value: videoScore, hasData: hasAnyVideoData },
+      { key: 'eval', label: 'Evaluări', value: evalScore, hasData: numericGrades.length > 0 },
       { key: 'activity', label: 'Activitate', value: activityScore, hasData: completedCount > 0 || matches.length > 0 }
     ];
 
@@ -93,13 +121,16 @@ export default function PromotionReport({
 
     const combinedAvgOutOf10 = computeCombinedPromotionAverage({
       videoTestsAccuracyPct: videoScore,
-      hasVideoTests: combinedVideoEntries.length > 0,
+      videoTestGrade,
+      hasVideoTests: hasAnyVideoData,
       otherScoresOn10
     });
 
     const readinessIndex = withData.length > 0
       ? Math.round(withData.reduce((s, p) => s + p.value, 0) / withData.length)
       : 0;
+
+    const isPromoted = withData.length > 0 && combinedAvgOutOf10 >= PASSING_GRADE_THRESHOLD;
 
     const videoByCat = {};
     for (const v of combinedVideoEntries) {
@@ -121,17 +152,32 @@ export default function PromotionReport({
       rulesScore,
       fitnessScore,
       videoScore,
+      videoTestGrade,
+      videoTestCorrectCount,
       evalAvg,
       evalScore,
       activityScore,
       readinessIndex,
       combinedAvgOutOf10,
+      isPromoted,
+      hasAnyData: withData.length > 0,
       pillars: activePillars,
       videoBreakdown
     };
-  }, [history, fitnessLogs, combinedVideoEntries, evalLogs, matches, completedCount, totalLessons]);
+  }, [
+    history,
+    fitnessLogs,
+    combinedVideoEntries,
+    videoTestResponseList,
+    videoTestGrade,
+    videoTestCorrectCount,
+    evalLogs,
+    matches,
+    completedCount,
+    totalLessons
+  ]);
 
-  const targetThreshold = 80;
+  const targetThreshold = PASSING_GRADE_THRESHOLD * 10;
   const cx = 130;
   const cy = 120;
   const maxR = 85;
@@ -149,10 +195,10 @@ export default function PromotionReport({
             Exclusiv Premium • Date Reale
           </span>
           <h3 className="text-xl sm:text-2xl font-black text-slate-900">
-            Raport de Promovare — {profile?.full_name || 'Arbitru'}
+            Raport de Promovare — IFAB Mentor
           </h3>
           <p className="text-xs text-slate-600">
-            Categorie actuală: <strong>{profile?.category || 'Nesetat'}</strong> • Data raportului: <strong>{new Date().toLocaleDateString('ro-RO')}</strong>
+            Arbitru: <strong>{profile?.full_name || 'Arbitru'}</strong> • Categorie actuală: <strong>{profile?.category || 'Nesetat'}</strong> • Data raportului: <strong>{new Date().toLocaleDateString('ro-RO')}</strong>
           </p>
         </div>
         <button
@@ -166,28 +212,41 @@ export default function PromotionReport({
 
       <div className="grid md:grid-cols-12 gap-5 items-center">
         <div className="md:col-span-5 p-5 rounded-2xl bg-slate-900 text-white space-y-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#F5B800] uppercase">
-            <Award className="w-4 h-4" /> Scor Real de Promovare
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-xs font-bold text-[#F5B800] uppercase">
+              <Award className="w-4 h-4" /> Scor Real de Promovare
+            </span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-black ${
+                !stats.hasAnyData
+                  ? 'bg-slate-700 text-slate-300'
+                  : stats.isPromoted
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                  : 'bg-red-500/20 text-red-300 border border-red-400/40'
+              }`}
+            >
+              {!stats.hasAnyData ? 'FĂRĂ DATE' : stats.isPromoted ? 'PROMOVAT' : 'NEPROMOVAT'}
+            </span>
           </div>
           <div className="text-5xl font-black tabular-nums">
             {stats.readinessIndex}<span className="text-xl text-slate-400"> / 100</span>
           </div>
           <div className="text-xs font-bold text-amber-300">
-            Medie combinată (1–10): {stats.combinedAvgOutOf10.toFixed(2)} / 10
+            Medie combinată (1–10): {stats.combinedAvgOutOf10.toFixed(2)} / 10 (Minim {PASSING_GRADE_THRESHOLD}.00)
           </div>
           <div className="w-full h-3 rounded-full bg-slate-700 overflow-hidden">
             <div
-              className={`h-full transition-all ${stats.readinessIndex >= targetThreshold ? 'bg-emerald-500' : 'bg-[#F5B800]'}`}
+              className={`h-full transition-all ${stats.isPromoted ? 'bg-emerald-500' : 'bg-[#F5B800]'}`}
               style={{ width: `${stats.readinessIndex}%` }}
             />
           </div>
           <p className="text-xs text-slate-300">
-            Prag recomandat pentru promovare: <strong>{targetThreshold}/100</strong>.{' '}
-            {stats.readinessIndex === 0
+            Prag minim pentru promovare: <strong>nota {PASSING_GRADE_THRESHOLD}.00 ({targetThreshold}/100)</strong>.{' '}
+            {!stats.hasAnyData
               ? 'Completează teste, faze video, fizic sau evaluări pentru calcul.'
-              : stats.readinessIndex >= targetThreshold
-              ? 'Nivel solid pentru pasul spre următorul eșalon.'
-              : `Mai ai nevoie de +${targetThreshold - stats.readinessIndex} puncte pentru pragul recomandat.`}
+              : stats.isPromoted
+              ? 'Nivel solid pentru pasul spre următorul eșalon (≥ 7.00).'
+              : `Mai ai nevoie de +${Math.max(0, Number((PASSING_GRADE_THRESHOLD - stats.combinedAvgOutOf10).toFixed(2)))} puncte la medie pentru nota 7.00.`}
           </p>
         </div>
 
@@ -243,10 +302,14 @@ export default function PromotionReport({
         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
           <div className="font-bold text-slate-500 flex items-center gap-1.5"><Video className="w-3.5 h-3.5" /> Faze & Teste Video</div>
           <div className="text-2xl font-black text-slate-900">
-            {combinedVideoEntries.length > 0 ? `${stats.videoScore}%` : 'Fără date'}
+            {videoTestResponseList.length > 0 ? `Nota ${stats.videoTestGrade.toFixed(1)}` : combinedVideoEntries.length > 0 ? `${stats.videoScore}%` : 'Fără date'}
           </div>
           <div className="flex justify-between items-center">
-            <span className="text-slate-600">{combinedVideoEntries.length} faze evaluate</span>
+            <span className="text-slate-600">
+              {videoTestResponseList.length > 0
+                ? `${stats.videoTestCorrectCount} corecte × 0,5 pct`
+                : `${combinedVideoEntries.length} faze evaluate`}
+            </span>
             {onNavigate && <button type="button" onClick={() => onNavigate('video-tests')} className="text-amber-700 font-bold hover:underline print:hidden">Teste Video →</button>}
           </div>
         </div>
